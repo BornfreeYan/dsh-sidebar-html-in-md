@@ -1,112 +1,209 @@
 # dsh-sidebar-html-in-md
 
-在 **DSH Better Sidebar** 的 Markdown 预览里，把一小块 HTML 片段放进沙箱 iframe 真实运行。
+在 DSH 的 Markdown 预览里，把**一小块 HTML** 放进沙箱 iframe 真跑起来——样式、脚本、动画、点击都活。
+文件仍然是 `.md`，frontmatter 不用加字段，只在要跑的那一块前面加一行注释标记。
 
-写笔记还是 `.md`，frontmatter 不用加任何字段；只在要跑的那一块前面加一行注释标记。
+> 配套技能 [`skills/note-diagrams`](skills/note-diagrams/SKILL.md)：4 个现成模板（树 / 流程 / 时序 / 对比），
+> 让 agent 按统一格式画图，而不是每次从零手写 HTML。
 
-## 用法
+## 目录
 
-````markdown
-## 双指针的移动逻辑
+- [它解决什么问题](#它解决什么问题)
+- [快速开始](#快速开始)
+- [用法](#用法)
+- [widget 与插件的消息协议](#widget-与插件的消息协议)
+- [配套技能](#配套技能)
+- [安装与卸载](#安装与卸载)
+- [为什么它不影响其他笔记](#为什么它不影响其他笔记)
+- [已知限制](#已知限制)
+- [开发与测试](#开发与测试)
+- [目录结构](#目录结构)
 
-```html
-<!-- 这段是普通代码块，永远只是代码 -->
+## 它解决什么问题
+
+Markdown 只能放**静态**图，而静态图有三个麻烦：
+
+1. **DSH 的内置 Markdown 预览不执行裸 HTML**（安全立场），所以 `.md` 里的 `<div>` 在侧边栏里是一段文字；
+2. **Mermaid 两边都用不了**——博客没装渲染器，插件的预览也不渲染它；
+3. **截图是死图**：图一改就要重截，也没法点开看细节。
+
+这个插件让"一块 HTML"在侧边栏里活过来，同时**不换文件格式**（还是 `.md`）、**不引入 MDX**、
+**不影响没有标记的笔记**。
+
+## 快速开始
+
+```powershell
+# 1. 安装（本地路径或 npm 包都行）
+dsh plugin --profile web add "D:\KnowledgeBase\2 Fullstack Dev\26 Projects\dsh-sidebar-html-in-md"
+
+# 2. 在任意 .md 里加一块（注意标记前面和后面都要有空行）
 ```
 
-<!-- embed h=420 -->
-<div class="demo">
-  <style>.demo { padding: 12px; border-left: 3px solid #e8b34b }</style>
-  <button id="go">下一步</button>
-  <script>document.getElementById('go').onclick = () => alert('script 在跑')</script>
+```markdown
+## 双指针的移动逻辑
+
+<!-- embed h=320 -->
+<div class="nd-demo">
+  <style>.nd-demo { padding: 12px; border-left: 3px solid #e8b34b }</style>
+  <button id="go" type="button">点我</button>
+  <script>
+  document.getElementById('go').onclick = () => { document.body.style.background = '#1b1a17' };
+  </script>
 </div>
 
 标记之后、回到正文之前，都是普通 Markdown。
-````
+```
 
-- 标记行：`<!-- embed -->`，或带高度 `<!-- embed h=420 -->`（省略 = 360px，范围 120–2000）。
-- **一块 = 标记后面连续的 HTML 行**（空行随意；`<style>`／`<script>` 里的内容原样算进去）。
-  遇到第一行"正文"（深度为 0 且不以 `<` 开头）就结束；**遇到下一个标记也结束**，所以相邻的两个块是两个 iframe。
-- 块内的 HTML 进入 `sandbox="allow-scripts"` 的 iframe：**样式、脚本、动画都能跑，但拿不到宿主页面**。
+在侧边栏打开这个文件：那块 HTML 会变成一个能点的界面。
+
+## 用法
+
+### 标记
+
+```markdown
+<!-- embed -->          <!-- 默认高度 360px -->
+<!-- embed h=420 -->    <!-- 指定高度，范围 120–2000 -->
+```
+
+### 一块的边界
+
+- 一块 = **标记后面连续的 HTML 行**；空行随意，`<style>` / `<script>` 里的内容原样算进去；
+- 遇到第一行"正文"（深度为 0 且不以 `<` 开头）就结束；
+- **遇到下一个标记也结束**，所以相邻的两个块是两个独立 iframe；
 - 标记写在代码块（```）里是内容，不会被当成标记。
-- 含标记的文件会顶栏出现「预览 / 编辑」：
-  - **预览**：Markdown 段走共享的 `MarkdownText`，标记块是沙箱 iframe；
-  - **编辑**：真能改的源码文本框。改过之后顶栏出现黄点，右侧出现 ✓（保存）；
-    `Ctrl/Cmd+S` 或点 ✓ 保存，成功后短暂显示「已保存」。
-- 含标记的文件，内容区右上会出现「目录」按钮，点开列出 **H1–H6**（按层级缩进），点击即跳转并高亮当前小节。
-  目录只读 Markdown 的标题：**HTML 块里的 `<h2>` 不算**（那一块被当成一个整体），**代码块里的 `#` 也不算**。
 
-## 放大与自动高度：widget 侧协议
+### 顶栏：预览 / 编辑 / 保存
 
-沙箱里的 widget 长不出自己的框，所以它「申请」，插件「照办」。两条消息：
+含标记的文件会在顶栏多出「预览 / 编辑」：
+
+| 模式 | 行为 |
+|---|---|
+| 预览 | Markdown 段走共享的 `MarkdownText`（高亮、表格、KaTeX 一致），标记块是沙箱 iframe |
+| 编辑 | 真能改的源码文本框；改过之后顶栏出现黄点 |
+| 保存 | `Ctrl/Cmd+S` 或点 ✓；成功后短暂显示「已保存」，黄点消失 |
+
+**预览读的是草稿**：改完直接切「预览」就能看到新内容，不必先保存。
+
+### 目录
+
+含标记的文件，内容区右上会出现「目录」按钮，点开列出 **H1–H6**（按层级缩进），点击即跳转并高亮当前小节。
+
+目录只读 Markdown 的标题：**HTML 块里的 `<h2>` 不算**（那一块整体不透明），**代码块里的 `#` 也不算**。
+
+## widget 与插件的消息协议
+
+沙箱里的 widget 长不出自己的框，所以它「申请」，插件「照办」。
+
+**widget → 插件**
 
 ```js
-// 铺满界面 / 收回
-window.parent.postMessage({ source: 'dsh-embed', type: 'expand' }, '*')
-window.parent.postMessage({ source: 'dsh-embed', type: 'collapse' }, '*')
+window.parent.postMessage({ source: 'dsh-embed', type: 'height', value: 520 }, '*')  // 请求高度 80–4000
+window.parent.postMessage({ source: 'dsh-embed', type: 'expand' }, '*')             // 请求放大
+window.parent.postMessage({ source: 'dsh-embed', type: 'collapse' }, '*')           // 请求收回
+```
 
-// 请求高度（80–4000px），避免框内出现滚动条
-window.parent.postMessage({ source: 'dsh-embed', type: 'height', value: 520 }, '*')
+**插件 → widget**（只发给对应的那一块）
+
+```js
+{ source: 'dsh-embed', type: 'expanded', value: true }   // 你现在是全屏的
 ```
 
 插件只认 `event.source` 是**自己那几个 iframe** 的消息，页面上别的东西驱动不了它。
-反向还有一条：插件在全屏切换时会给对应 iframe 发 `{ type: 'expanded', value }`，
-widget 靠它把按钮文案从「放大」切到「缩小」——否则按钮点完不知道自己是开是关。
+`expanded` 回执是给按钮用的：靠它把文案从「⤢ 放大」切到「⤡ 缩小」，否则按钮点完不知道自己是开是关。
 
-博客里 widget 是**内联**的（没有 iframe），这两条消息没有接收方——所以模板要自己兜底：
-`window.parent === window` 时改成 `position: fixed` 自铺满，高度则天然由页面撑开。
+**博客里没有 iframe**，这两条消息没有接收方，所以模板要自己兜底：`window.parent === window` 时改成
+`position: fixed` 自己铺满，高度则由页面自然撑开。
 
-## 附带的技能
+## 配套技能
 
-`skills/note-diagrams/` 是配套的写作技能（4 个模板 + 彩蛋 + 格式铁律），通过
-`~/.agents/skills/note-diagrams` 这个 junction 对外暴露，所以改这里就等于改技能。
+[`skills/note-diagrams/`](skills/note-diagrams/SKILL.md) 是一份 DSH 技能，用途是**让 agent 会写这类图**：
 
-## 安装
+| 场景 | 模板 |
+|---|---|
+| 层级、分类、概念关系、思维导图 | `references/templates/tree.html` |
+| 流程、判断分支、调用链 | `references/templates/flow.html` |
+| 多参与者按时间顺序的消息 | `references/templates/sequence.html` |
+| 数值对比、进度、覆盖度 | `references/templates/compare.html` |
+
+外加 `references/showcase.html`：纯 canvas 的演示（"知识的星空"），用来验证动效与环境，**不是模板**。
+
+技能里写死了几条格式铁律，都是踩出来的：
+
+1. widget 内部**不能有空行**（空行会把 HTML 块切开，之后 4 空格缩进的 JS 会变成代码块）；
+2. widget **结束之后必须空一行**，否则下一行的 `##` 会被当成 HTML 文本吞掉；
+3. 每条 CSS 选择器都要带自己的根类（`.nd-widget.nd-tree .nd-node`）——博客里样式是全局的，
+   两个 widget 用同一个类名会互相覆盖。
+
+技能通过 `~/.agents/skills/note-diagrams` 这个 **junction** 暴露（指向本仓库的 `skills/note-diagrams`），
+所以改这里就等于改技能。配合 `~/.agents/AGENTS.md` 里的一句声明，agent 在写笔记时会自动读它。
+
+## 安装与卸载
 
 ```powershell
-dsh plugin --profile web add "D:\KnowledgeBase\2 Fullstack Dev\26 Projects\dsh-sidebar-html-in-md"
+# 安装
+dsh plugin --profile web add "<仓库路径>"
+
+# 卸载
+dsh plugin --profile web remove dsh-sidebar-html-in-md
 ```
 
 装完在 **设置 → 侧边卡片 → 文件预览** 里会多一张卡（`Markdown + HTML 片段`），可以随时关掉。
 关掉后 `.md` 立即回到内置的 Markdown 预览，行为不变。
 
-卸载：
+## 为什么它不影响其他笔记
 
-```powershell
-dsh plugin --profile web remove dsh-sidebar-html-in-md
-```
-
-## 它怎么做到"不影响别的笔记"
-
-- 注册一个 `.md` 文件预览器，`priority: 1`（内置的是 `0`），所以在匹配时排前面。
+- 注册一个 `.md` 文件预览器，`priority: 1`（内置的是 `0`），匹配时排前面；
 - **文件里没有任何 `<!-- embed` 标记 → 直接交回内置的 Markdown 预览器**，props 原样透传。
-  也就是说：常规笔记的渲染路径一个字节都没变，mermaid、KaTeX、frontmatter、图片解析全都还在。
-- 只有真的写了标记的文件，才走本插件的渲染：Markdown 段仍然交给共享的 `MarkdownText`
-  （shiki 高亮、表格、KaTeX 一致），HTML 块换成 iframe。
+  常规笔记的渲染路径一个字节都没变：mermaid、KaTeX、frontmatter、图片解析全都还在；
+- 只有真的写了标记的文件才走本插件的渲染；而且转交时会跳过**被禁用**的 viewer，
+  所以你在设置里关掉内置 Markdown，`.md` 会落到兜底的代码视图，而不是"关了还照样渲染"。
 
 ## 已知限制
 
-- **不渲染 Mermaid。** 带标记的笔记里一旦出现 ```mermaid，整个文件会交回内置预览（并在顶部说明），
-  所以图不会退化成代码块，但那篇笔记里的 widget 也不跑了。
-- **预览读的是草稿**：编辑模式下改完，直接切「预览」就能看到新内容，不需要先保存。
+- **不渲染 Mermaid。** 带标记的笔记里一旦出现 ` ```mermaid `，整个文件交回内置预览（顶部有说明），
+  图不会退化成代码块，但那篇笔记里的 widget 也不跑了。**一篇笔记里不要混用两者。**
 - **保存借用 Better Sidebar 的私有路由** `sidebar/write`（`POST text/plain`，带 `expectedMtimeMs` 冲突检测）。
-  DSH 客户端插件没有公开的文件写入 API，所以这是唯一可行路径；它随 Better Sidebar 升级可能变化，
+  DSH 客户端插件没有公开的写入 API，这是唯一可行路径；它随 Better Sidebar 升级可能变化，
   失败会在预览区里直接显示，不会静默丢稿。
-- 编辑框是纯 `textarea`：没有语法高亮（内置编辑器用的是 CodeMirror 主题），也还没有自动补全。
-- **同一个文件里**，没被标记的裸 HTML 会按 MarkdownText 的老规矩显示成字面文本（不净化、也不渲染）。
-  想让它活，就在前面加标记。
-- iframe 高度固定（`h=` 或默认 360），内容超出的部分在 iframe 内部滚动。
-- `sandbox="allow-scripts"` 不含 `allow-same-origin`：片段里不能读写宿主页面的 DOM、localStorage 和登录态。
+- 编辑框是纯 `textarea`：没有语法高亮（内置编辑器用的是 CodeMirror 主题）。
+- 同一个文件里，**没被标记**的裸 HTML 会按 `MarkdownText` 的老规矩显示成字面文本（不净化、也不渲染）。
+- `sandbox="allow-scripts"` 不含 `allow-same-origin`：片段里读不到宿主 DOM、localStorage 和登录态。
 - 不做 `.mdx`。
 
-## 开发
+## 开发与测试
 
-无构建步骤：`lib/client.js` 是手写的模块描述对象，DSH 的 client loader 只需要 `{ id, factory }`。
+**无构建步骤**：`lib/client.js` 是一个手写的模块描述对象（`{ id, factory }`），DSH 的 client loader
+直接就能用。改一行刷新页面即生效。
 
 ```powershell
 node --check lib/client.js
 node --test test/
 ```
 
-测试用假的 React 与假的 `betterSidebar` 服务，驱动真实的注册路径
-（`apply(ctx)` → `registerFileViewer` → `component(props)`），覆盖：标记渲染成沙箱 iframe、
-块内样式与脚本正文、高度默认与钳制、代码块里的标记不算、无标记文件交回内置。
+测试用假的 React 与假的 `betterSidebar` 服务驱动真实注册路径
+（`apply(ctx)` → `registerFileViewer` → `component(props)`），覆盖：
+
+- 标记块渲染成沙箱 iframe、块内 `<style>` / `<script>` 正文完整；
+- 相邻两个标记是两个独立 frame；
+- 高度默认值与钳制（80–4000）；
+- 代码块里的标记不算、无标记文件原样交回；
+- 编辑态的顶栏上报、委托时不上报；
+- Mermaid 让位；
+- 写文件请求的参数（session / path / cwd / mtime 基线）。
+
+## 目录结构
+
+```
+dsh-sidebar-html-in-md/
+├── package.json              dsh.bundle.patch + dsh.client{platform:web} + ./client 导出
+├── cordis.patch.yml          一行 host row
+├── index.js                  host 半：空的 apply（没有 Node 侧逻辑）
+├── lib/client.js             全部逻辑：切分、渲染、iframe、目录、编辑、保存、协议
+├── skills/note-diagrams/     配套技能（4 模板 + 彩蛋 + 格式铁律）
+├── test/split.test.mjs       17 项单测
+└── examples/embed-demo.md    一个可以直接打开的示例
+```
+
+## License
+
+MIT
