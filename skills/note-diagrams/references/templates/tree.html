@@ -1,0 +1,134 @@
+<!-- embed h=360 -->
+<div class="nd-widget nd-tree">
+  <style>
+    .nd-widget.nd-tree { font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #d6d6d6; }
+    .nd-widget.nd-tree .nd-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .nd-widget.nd-tree .nd-btn { font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; color: #d6d6d6; background: #222; border: 1px solid #3a3a3a; border-radius: 4px; }
+    .nd-widget.nd-tree .nd-btn:hover { border-color: #e8b34b; color: #f0c878; }
+    .nd-widget.nd-tree .nd-row { display: flex; align-items: baseline; gap: 8px; padding: 3px 6px; border-radius: 4px; cursor: pointer; }
+    .nd-widget.nd-tree .nd-row:hover { background: rgba(255, 255, 255, .05); }
+    .nd-widget.nd-tree .nd-dot { flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: #6a6a6a; transform: translateY(-2px); }
+    .nd-widget.nd-tree .nd-node.is-root > .nd-row .nd-dot { background: #e8b34b; }
+    .nd-widget.nd-tree .nd-fold { flex: 0 0 auto; width: 12px; color: #6a6a6a; font-size: 11px; text-align: center; }
+    .nd-widget.nd-tree .nd-node.is-collapsed > .nd-row .nd-fold::after { content: '＋'; }
+    .nd-widget.nd-tree .nd-node:not(.is-collapsed) > .nd-row .nd-fold::after { content: '－'; }
+    .nd-widget.nd-tree .nd-node:not(.nd-has-kids) > .nd-row .nd-fold::after { content: ''; }
+    .nd-widget.nd-tree .nd-label { color: #e6e6e6; }
+    .nd-widget.nd-tree .nd-node.is-root > .nd-row .nd-label { color: #f0c878; }
+    .nd-widget.nd-tree .nd-note { color: #8a8a8a; font-size: 11.5px; }
+    .nd-widget.nd-tree .nd-kids { margin-left: 10px; padding-left: 14px; border-left: 1px solid #333; }
+    .nd-widget.nd-tree .nd-node.is-collapsed > .nd-kids { display: none; }
+    .nd-widget.nd-tree.is-expanded { position: fixed; inset: 40px 24px; z-index: 99999; overflow: auto; padding: 24px; border-radius: 8px; background: #121212; border: 1px solid #3a3a3a; box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
+  </style>
+  <div class="nd-bar">
+    <button class="nd-btn" data-act="expand" type="button">⤢ 放大</button>
+    <button class="nd-btn" data-act="fold" type="button">全部收起</button>
+  </div>
+  <div class="nd-canvas"></div>
+  <script>
+  (function () {
+    var DATA = {
+      label: '双指针',
+      note: 'O(n) 区间扫描',
+      children: [
+        { label: '有序数组', note: '单调性的来源' },
+        { label: '左右边界', note: 'left=0 / right=n-1', children: [
+          { label: '闭区间 [left, right]' }
+        ] },
+        { label: '移动条件', note: '和与目标比较后只动一个', children: [
+          { label: '大了就右移 left' },
+          { label: '小了就左移 right' }
+        ] },
+        { label: '终止条件', note: 'left < right' }
+      ]
+    };
+    var root = document.querySelector('.nd-widget.nd-tree');
+    var canvas = root.querySelector('.nd-canvas');
+    var expandBtn = root.querySelector('[data-act="expand"]');
+    var foldBtn = root.querySelector('[data-act="fold"]');
+    var expanded = false;
+    function inFrame() { return window.parent !== window; }
+    function report() {
+      if (!inFrame()) return;
+      var px = Math.ceil(document.body.scrollHeight) + 2;
+      window.parent.postMessage({ source: 'dsh-embed', type: 'height', value: px }, '*');
+    }
+    function paintExpand() {
+      expandBtn.textContent = expanded ? '⤡ 缩小' : '⤢ 放大';
+      root.classList.toggle('is-expanded', expanded && !inFrame());
+    }
+    function closeSelf() {
+      expanded = false;
+      paintExpand();
+      document.removeEventListener('keydown', onKey);
+    }
+    function onKey(event) { if (event.key === 'Escape') closeSelf(); }
+    function toggleExpand() {
+      if (inFrame()) {
+        window.parent.postMessage({ source: 'dsh-embed', type: expanded ? 'collapse' : 'expand' }, '*');
+        return;
+      }
+      expanded = !expanded;
+      paintExpand();
+      if (expanded) document.addEventListener('keydown', onKey);
+      else document.removeEventListener('keydown', onKey);
+    }
+    function build(node, isRoot) {
+      var el = document.createElement('div');
+      el.className = 'nd-node' + (isRoot ? ' is-root' : '');
+      var row = document.createElement('div');
+      row.className = 'nd-row';
+      var dot = document.createElement('span');
+      dot.className = 'nd-dot';
+      row.appendChild(dot);
+      var fold = document.createElement('span');
+      fold.className = 'nd-fold';
+      row.appendChild(fold);
+      var label = document.createElement('span');
+      label.className = 'nd-label';
+      label.textContent = node.label;
+      row.appendChild(label);
+      if (node.note) {
+        var note = document.createElement('span');
+        note.className = 'nd-note';
+        note.textContent = node.note;
+        row.appendChild(note);
+      }
+      el.appendChild(row);
+      var kids = node.children || [];
+      if (kids.length) {
+        el.classList.add('nd-has-kids');
+        var box = document.createElement('div');
+        box.className = 'nd-kids';
+        kids.forEach(function (child) { box.appendChild(build(child, false)); });
+        el.appendChild(box);
+        row.addEventListener('click', function () {
+          el.classList.toggle('is-collapsed');
+          report();
+        });
+      }
+      return el;
+    }
+    expandBtn.addEventListener('click', toggleExpand);
+    foldBtn.addEventListener('click', function () {
+      var foldAll = canvas.getAttribute('data-folded') !== '1';
+      canvas.setAttribute('data-folded', foldAll ? '1' : '0');
+      foldBtn.textContent = foldAll ? '全部展开' : '全部收起';
+      var nodes = canvas.querySelectorAll('.nd-node.nd-has-kids');
+      for (var i = 0; i < nodes.length; i += 1) {
+        if (foldAll && i === 0) continue;
+        nodes[i].classList.toggle('is-collapsed', foldAll);
+      }
+      report();
+    });
+    window.addEventListener('message', function (event) {
+      var data = event.data;
+      if (!data || data.source !== 'dsh-embed' || data.type !== 'expanded') return;
+      expanded = data.value === true;
+      paintExpand();
+    });
+    canvas.appendChild(build(DATA, true));
+    report();
+  })();
+  </script>
+</div>

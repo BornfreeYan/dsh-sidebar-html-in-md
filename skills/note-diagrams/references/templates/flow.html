@@ -1,0 +1,176 @@
+<!-- embed h=400 -->
+<div class="nd-widget nd-flow">
+  <style>
+    .nd-widget.nd-flow { font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #d6d6d6; }
+    .nd-widget.nd-flow .nd-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .nd-widget.nd-flow .nd-btn { font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; color: #d6d6d6; background: #222; border: 1px solid #3a3a3a; border-radius: 4px; }
+    .nd-widget.nd-flow .nd-btn:hover { border-color: #e8b34b; color: #f0c878; }
+    .nd-widget.nd-flow .nd-stage { position: relative; width: 100%; }
+    .nd-widget.nd-flow .nd-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .nd-widget.nd-flow .nd-edges path { fill: none; stroke: #4a4a4a; stroke-width: 1.2; }
+    .nd-widget.nd-flow .nd-edges text { fill: #8a8a8a; font-size: 10.5px; font-family: inherit; }
+    .nd-widget.nd-flow .nd-nodes { position: relative; }
+    .nd-widget.nd-flow .nd-node { position: absolute; box-sizing: border-box; padding: 6px 9px; border: 1px solid #3a3a3a; border-radius: 5px; background: #191919; color: #e6e6e6; text-align: center; transition: border-color .15s, background .15s; }
+    .nd-widget.nd-flow .nd-node:hover { border-color: #6a6a6a; }
+    .nd-widget.nd-flow .nd-node[data-kind="decide"] { border-style: dashed; border-color: #7a6226; background: #1f1b12; color: #f0c878; }
+    .nd-widget.nd-flow .nd-node[data-kind="start"] { border-color: #3f5d3f; background: #16201a; }
+    .nd-widget.nd-flow .nd-node[data-kind="end"] { border-color: #5d3f3f; background: #201616; }
+    .nd-widget.nd-flow .nd-node[data-kind="accent"] { border-color: #7a6226; background: #241f14; color: #f0c878; }
+    .nd-widget.nd-flow .nd-node b { display: block; font-weight: 400; }
+    .nd-widget.nd-flow .nd-node i { display: block; margin-top: 2px; font-style: normal; font-size: 11px; color: #8a8a8a; }
+    .nd-widget.nd-flow .nd-legend { margin-top: 8px; font-size: 11px; color: #8a8a8a; }
+    .nd-widget.nd-flow.is-expanded { position: fixed; inset: 40px 24px; z-index: 99999; overflow: auto; padding: 24px; border-radius: 8px; background: #121212; border: 1px solid #3a3a3a; box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
+  </style>
+  <div class="nd-bar">
+    <button class="nd-btn" data-act="expand" type="button">⤢ 放大</button>
+  </div>
+  <div class="nd-stage">
+    <svg class="nd-edges" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="nd-nodes"></div>
+  </div>
+  <div class="nd-legend">虚线 = 判断节点，绿色 = 入口，红色 = 出口。</div>
+  <script>
+  (function () {
+    var NODES = [
+      { id: 'a', label: '打开笔记', kind: 'start' },
+      { id: 'b', label: '切分文档', note: 'markdown / HTML 段' },
+      { id: 'c', label: '有 embed 标记？', kind: 'decide' },
+      { id: 'd', label: 'HTML 段进 iframe', kind: 'accent' },
+      { id: 'e', label: '交回内置预览' },
+      { id: 'f', label: '渲染完成', kind: 'end' }
+    ];
+    var EDGES = [
+      { from: 'a', to: 'b' },
+      { from: 'b', to: 'c' },
+      { from: 'c', to: 'd', label: '是' },
+      { from: 'c', to: 'e', label: '否' },
+      { from: 'd', to: 'f' },
+      { from: 'e', to: 'f' }
+    ];
+    var root = document.querySelector('.nd-widget.nd-flow');
+    var stage = root.querySelector('.nd-stage');
+    var box = root.querySelector('.nd-nodes');
+    var svg = root.querySelector('.nd-edges');
+    var expandBtn = root.querySelector('[data-act="expand"]');
+    var expanded = false;
+    var nodes = {};
+    var layers = [];
+    function inFrame() { return window.parent !== window; }
+    function report() {
+      if (!inFrame()) return;
+      window.parent.postMessage({ source: 'dsh-embed', type: 'height', value: Math.ceil(document.body.scrollHeight) + 2 }, '*');
+    }
+    function paintExpand() {
+      expandBtn.textContent = expanded ? '⤡ 缩小' : '⤢ 放大';
+      root.classList.toggle('is-expanded', expanded && !inFrame());
+    }
+    function closeSelf() { expanded = false; paintExpand(); document.removeEventListener('keydown', onKey); }
+    function onKey(event) { if (event.key === 'Escape') closeSelf(); }
+    function toggleExpand() {
+      if (inFrame()) { window.parent.postMessage({ source: 'dsh-embed', type: expanded ? 'collapse' : 'expand' }, '*'); return; }
+      expanded = !expanded;
+      paintExpand();
+      if (expanded) document.addEventListener('keydown', onKey);
+      else document.removeEventListener('keydown', onKey);
+    }
+    function computeLayers() {
+      var depth = {};
+      NODES.forEach(function (n) { depth[n.id] = 0; });
+      for (var pass = 0; pass < NODES.length; pass += 1) {
+        EDGES.forEach(function (e) {
+          if (depth[e.to] < depth[e.from] + 1) depth[e.to] = depth[e.from] + 1;
+        });
+      }
+      var max = 0;
+      NODES.forEach(function (n) { max = Math.max(max, depth[n.id]); });
+      layers = [];
+      for (var i = 0; i <= max; i += 1) layers.push([]);
+      NODES.forEach(function (n) {
+        n.el.style.width = '';
+        layers[depth[n.id]].push(n);
+      });
+    }
+    function layout() {
+      var W = stage.clientWidth || 320;
+      var cols = 1;
+      layers.forEach(function (layer) { cols = Math.max(cols, layer.length); });
+      var gapX = 12;
+      var gapY = 34;
+      var nw = Math.max(92, Math.min(176, Math.floor((W - (cols - 1) * gapX) / cols)));
+      NODES.forEach(function (n) { n.el.style.width = nw + 'px'; });
+      var heights = {};
+      NODES.forEach(function (n) { heights[n.id] = n.el.offsetHeight || 44; });
+      var pos = {};
+      var y = 0;
+      layers.forEach(function (layer) {
+        var rowH = 0;
+        layer.forEach(function (n) { rowH = Math.max(rowH, heights[n.id]); });
+        var totalW = layer.length * nw + (layer.length - 1) * gapX;
+        var x = Math.max(0, (W - totalW) / 2);
+        layer.forEach(function (n) {
+          n.el.style.left = Math.round(x) + 'px';
+          n.el.style.top = Math.round(y) + 'px';
+          pos[n.id] = { x: x, y: y, w: nw, h: heights[n.id] };
+          x += nw + gapX;
+        });
+        y += rowH + gapY;
+      });
+      var H = Math.max(0, y - gapY);
+      stage.style.height = H + 'px';
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+      var defs = '<defs><marker id="nd-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#4a4a4a"/></marker></defs>';
+      var paths = '';
+      EDGES.forEach(function (e) {
+        var p = pos[e.from];
+        var q = pos[e.to];
+        if (!p || !q) return;
+        var x1 = p.x + p.w / 2;
+        var y1 = p.y + p.h;
+        var x2 = q.x + q.w / 2;
+        var y2 = q.y - 2;
+        var dy = Math.max(14, (y2 - y1) / 2);
+        paths += '<path marker-end="url(#nd-arrow)" d="M' + x1 + ',' + y1 + ' C' + x1 + ',' + (y1 + dy) + ' ' + x2 + ',' + (y2 - dy) + ' ' + x2 + ',' + y2 + '"/>';
+        if (e.label) {
+          var mx = (x1 + x2) / 2;
+          var my = (y1 + y2) / 2;
+          paths += '<text x="' + (mx + 4) + '" y="' + (my - 2) + '">' + e.label + '</text>';
+        }
+      });
+      svg.innerHTML = defs + paths;
+    }
+    NODES.forEach(function (n) {
+      var el = document.createElement('div');
+      el.className = 'nd-node';
+      el.setAttribute('data-kind', n.kind || 'step');
+      var label = document.createElement('b');
+      label.textContent = n.label;
+      el.appendChild(label);
+      if (n.note) {
+        var note = document.createElement('i');
+        note.textContent = n.note;
+        el.appendChild(note);
+      }
+      box.appendChild(el);
+      n.el = el;
+      nodes[n.id] = n;
+    });
+    computeLayers();
+    layout();
+    expandBtn.addEventListener('click', toggleExpand);
+    window.addEventListener('message', function (event) {
+      var data = event.data;
+      if (!data || data.source !== 'dsh-embed' || data.type !== 'expanded') return;
+      expanded = data.value === true;
+      paintExpand();
+      layout();
+      report();
+    });
+    var resizeTimer = null;
+    window.addEventListener('resize', function () {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(function () { layout(); report(); }, 120);
+    });
+    report();
+  })();
+  </script>
+</div>

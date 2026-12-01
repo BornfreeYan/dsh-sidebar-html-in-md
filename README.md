@@ -55,6 +55,11 @@ widget 靠它把按钮文案从「放大」切到「缩小」——否则按钮�
 博客里 widget 是**内联**的（没有 iframe），这两条消息没有接收方——所以模板要自己兜底：
 `window.parent === window` 时改成 `position: fixed` 自铺满，高度则天然由页面撑开。
 
+## 附带的技能
+
+`skills/note-diagrams/` 是配套的写作技能（4 个模板 + 彩蛋 + 格式铁律），通过
+`~/.agents/skills/note-diagrams` 这个 junction 对外暴露，所以改这里就等于改技能。
+
 ## 安装
 
 ```powershell

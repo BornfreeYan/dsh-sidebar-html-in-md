@@ -1,0 +1,108 @@
+<!-- embed h=300 -->
+<div class="nd-widget nd-compare">
+  <style>
+    .nd-widget.nd-compare { font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #d6d6d6; }
+    .nd-widget.nd-compare .nd-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .nd-widget.nd-compare .nd-btn { font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; color: #d6d6d6; background: #222; border: 1px solid #3a3a3a; border-radius: 4px; }
+    .nd-widget.nd-compare .nd-btn:hover { border-color: #e8b34b; color: #f0c878; }
+    .nd-widget.nd-compare .nd-row { display: grid; grid-template-columns: minmax(64px, 30%) 1fr auto; align-items: center; gap: 10px; padding: 4px 0; }
+    .nd-widget.nd-compare .nd-row .nd-key { color: #b8b8b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nd-widget.nd-compare .nd-track { position: relative; height: 8px; border-radius: 4px; background: #232323; overflow: hidden; }
+    .nd-widget.nd-compare .nd-fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 4px; background: #4a4a4a; transition: width .7s cubic-bezier(.22, .61, .36, 1); }
+    .nd-widget.nd-compare .nd-row.nd-hi .nd-fill { background: linear-gradient(90deg, #a37a1f, #e8b34b); }
+    .nd-widget.nd-compare .nd-row.nd-hi .nd-key { color: #f0c878; }
+    .nd-widget.nd-compare .nd-val { color: #d6d6d6; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .nd-widget.nd-compare .nd-row.nd-hi .nd-val { color: #f0c878; }
+    .nd-widget.nd-compare .nd-note { margin-top: 10px; font-size: 11px; color: #8a8a8a; }
+    .nd-widget.nd-compare.is-expanded { position: fixed; inset: 40px 24px; z-index: 99999; overflow: auto; padding: 24px; border-radius: 8px; background: #121212; border: 1px solid #3a3a3a; box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
+  </style>
+  <div class="nd-bar">
+    <button class="nd-btn" data-act="expand" type="button">⤢ 放大</button>
+    <button class="nd-btn" data-act="replay" type="button">重播</button>
+  </div>
+  <div class="nd-canvas"></div>
+  <div class="nd-note">数值为示意，不是实测。</div>
+  <script>
+  (function () {
+    var UNIT = 'ms';
+    var MAX = 220;
+    var ROWS = [
+      { key: '哈希查找', value: 3, hi: true },
+      { key: '二分查找', value: 22 },
+      { key: '双指针', value: 48, note: '一次扫描' },
+      { key: '逐项遍历', value: 210 }
+    ];
+    var root = document.querySelector('.nd-widget.nd-compare');
+    var canvas = root.querySelector('.nd-canvas');
+    var expandBtn = root.querySelector('[data-act="expand"]');
+    var replayBtn = root.querySelector('[data-act="replay"]');
+    var expanded = false;
+    function inFrame() { return window.parent !== window; }
+    function report() {
+      if (!inFrame()) return;
+      window.parent.postMessage({ source: 'dsh-embed', type: 'height', value: Math.ceil(document.body.scrollHeight) + 2 }, '*');
+    }
+    function paintExpand() {
+      expandBtn.textContent = expanded ? '⤡ 缩小' : '⤢ 放大';
+      root.classList.toggle('is-expanded', expanded && !inFrame());
+    }
+    function closeSelf() { expanded = false; paintExpand(); document.removeEventListener('keydown', onKey); }
+    function onKey(event) { if (event.key === 'Escape') closeSelf(); }
+    function toggleExpand() {
+      if (inFrame()) { window.parent.postMessage({ source: 'dsh-embed', type: expanded ? 'collapse' : 'expand' }, '*'); return; }
+      expanded = !expanded;
+      paintExpand();
+      if (expanded) document.addEventListener('keydown', onKey);
+      else document.removeEventListener('keydown', onKey);
+    }
+    function paint(animate) {
+      var fills = canvas.querySelectorAll('.nd-fill');
+      for (var i = 0; i < fills.length; i += 1) {
+        var value = ROWS[i].value;
+        var pct = Math.max(2, Math.min(100, (value / MAX) * 100));
+        if (animate) {
+          fills[i].style.transition = 'none';
+          fills[i].style.width = '0%';
+        }
+        (function (el, p) {
+          window.requestAnimationFrame(function () {
+            el.style.transition = '';
+            el.style.width = p.toFixed(1) + '%';
+          });
+        })(fills[i], pct);
+      }
+      report();
+    }
+    ROWS.forEach(function (row) {
+      var el = document.createElement('div');
+      el.className = 'nd-row' + (row.hi ? ' nd-hi' : '');
+      var key = document.createElement('span');
+      key.className = 'nd-key';
+      key.textContent = row.key;
+      key.title = row.key + (row.note ? ' · ' + row.note : '');
+      var track = document.createElement('div');
+      track.className = 'nd-track';
+      var fill = document.createElement('div');
+      fill.className = 'nd-fill';
+      track.appendChild(fill);
+      var val = document.createElement('span');
+      val.className = 'nd-val';
+      val.textContent = row.value + ' ' + UNIT;
+      el.appendChild(key);
+      el.appendChild(track);
+      el.appendChild(val);
+      canvas.appendChild(el);
+    });
+    expandBtn.addEventListener('click', toggleExpand);
+    replayBtn.addEventListener('click', function () { paint(true); });
+    window.addEventListener('message', function (event) {
+      var data = event.data;
+      if (!data || data.source !== 'dsh-embed' || data.type !== 'expanded') return;
+      expanded = data.value === true;
+      paintExpand();
+      paint(false);
+    });
+    paint(true);
+  })();
+  </script>
+</div>

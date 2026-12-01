@@ -1,0 +1,235 @@
+<!-- embed h=430 -->
+<div class="nd-widget nd-showcase">
+  <style>
+    .nd-widget.nd-showcase { font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #d6d6d6; }
+    .nd-widget.nd-showcase .nd-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+    .nd-widget.nd-showcase .nd-btn { font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; color: #d6d6d6; background: #222; border: 1px solid #3a3a3a; border-radius: 4px; }
+    .nd-widget.nd-showcase .nd-btn:hover { border-color: #e8b34b; color: #f0c878; }
+    .nd-widget.nd-showcase .nd-stage { position: relative; width: 100%; height: 360px; border-radius: 8px; overflow: hidden; background: radial-gradient(circle at 50% 45%, #171512 0%, #0e0e0e 62%, #0a0a0a 100%); border: 1px solid #262626; cursor: grab; touch-action: none; }
+    .nd-widget.nd-showcase .nd-stage:active { cursor: grabbing; }
+    .nd-widget.nd-showcase .nd-stage canvas { display: block; width: 100%; height: 100%; }
+    .nd-widget.nd-showcase .nd-caption { position: absolute; left: 12px; bottom: 10px; font-size: 11px; color: #6f6f6f; letter-spacing: .3px; pointer-events: none; }
+    .nd-widget.nd-showcase .nd-title { position: absolute; left: 12px; top: 10px; font-size: 11px; color: #b99a55; letter-spacing: .6px; text-transform: uppercase; pointer-events: none; }
+    .nd-widget.nd-showcase.is-expanded { position: fixed; inset: 40px 24px; z-index: 99999; overflow: auto; padding: 24px; border-radius: 8px; background: #121212; border: 1px solid #3a3a3a; box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
+    .nd-widget.nd-showcase.is-expanded .nd-stage { height: calc(100vh - 190px); }
+  </style>
+  <div class="nd-bar">
+    <button class="nd-btn" data-act="expand" type="button">⤢ 放大</button>
+    <button class="nd-btn" data-act="spin" type="button">停住自转</button>
+  </div>
+  <div class="nd-stage">
+    <canvas></canvas>
+    <div class="nd-title">knowledge constellation</div>
+    <div class="nd-caption">拖一下试试 · 滚轮不管用，这里只转球</div>
+  </div>
+  <script>
+  (function () {
+    var LABELS = ['数组', '链表', '哈希', '字符串', '双指针', '栈', '队列', '树', '图', '堆', '排序', '二分', '递归', '动态规划', '贪心', '回溯', 'BFS', 'DFS', '并查集', '前缀和', '位运算', '滑动窗口', '分治', '拓扑排序', '最短路', '最小生成树'];
+    var root = document.querySelector('.nd-widget.nd-showcase');
+    var stage = root.querySelector('.nd-stage');
+    var canvas = root.querySelector('canvas');
+    var ctx = canvas.getContext('2d');
+    var expandBtn = root.querySelector('[data-act="expand"]');
+    var spinBtn = root.querySelector('[data-act="spin"]');
+    var expanded = false;
+    var spinning = true;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var W = 0;
+    var H = 0;
+    var R = 1;
+    var rot = { x: -0.25, y: 0.4 };
+    var vel = { x: 0, y: 0 };
+    var dragging = false;
+    var last = null;
+    var glow = null;
+    function inFrame() { return window.parent !== window; }
+    function report() {
+      if (!inFrame()) return;
+      window.parent.postMessage({ source: 'dsh-embed', type: 'height', value: Math.ceil(document.body.scrollHeight) + 2 }, '*');
+    }
+    function paintExpand() {
+      expandBtn.textContent = expanded ? '⤡ 缩小' : '⤢ 放大';
+      root.classList.toggle('is-expanded', expanded && !inFrame());
+    }
+    function closeSelf() { expanded = false; paintExpand(); document.removeEventListener('keydown', onKey); }
+    function onKey(event) { if (event.key === 'Escape') closeSelf(); }
+    function toggleExpand() {
+      if (inFrame()) { window.parent.postMessage({ source: 'dsh-embed', type: expanded ? 'collapse' : 'expand' }, '*'); return; }
+      expanded = !expanded;
+      paintExpand();
+      if (expanded) document.addEventListener('keydown', onKey);
+      else document.removeEventListener('keydown', onKey);
+      resize();
+    }
+    function fibonacciSphere(count) {
+      var pts = [];
+      var golden = Math.PI * (3 - Math.sqrt(5));
+      for (var i = 0; i < count; i += 1) {
+        var y = 1 - (i / (count - 1)) * 2;
+        var r = Math.sqrt(Math.max(0, 1 - y * y));
+        var theta = golden * i;
+        pts.push({ x: Math.cos(theta) * r, y: y, z: Math.sin(theta) * r, label: LABELS[i] || '' });
+      }
+      return pts;
+    }
+    var POINTS = fibonacciSphere(LABELS.length);
+    var EDGES = (function () {
+      var out = [];
+      for (var i = 0; i < POINTS.length; i += 1) {
+        var best = [];
+        for (var j = 0; j < POINTS.length; j += 1) {
+          if (i === j) continue;
+          var a = POINTS[i];
+          var b = POINTS[j];
+          var d = a.x * b.x + a.y * b.y + a.z * b.z;
+          best.push({ j: j, d: d });
+        }
+        best.sort(function (m, n) { return n.d - m.d; });
+        for (var k = 0; k < 2; k += 1) {
+          var pair = i < best[k].j ? i + '-' + best[k].j : best[k].j + '-' + i;
+          if (out.indexOf(pair) === -1) out.push(pair);
+        }
+      }
+      return out.map(function (pair) {
+        var parts = pair.split('-');
+        return { a: Number(parts[0]), b: Number(parts[1]) };
+      });
+    })();
+    function buildGlow() {
+      var size = 64;
+      var c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      var g = c.getContext('2d');
+      var grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      grad.addColorStop(0, 'rgba(255, 226, 168, 0.95)');
+      grad.addColorStop(0.35, 'rgba(232, 179, 75, 0.45)');
+      grad.addColorStop(1, 'rgba(232, 179, 75, 0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, size, size);
+      glow = c;
+    }
+    function resize() {
+      var rect = stage.getBoundingClientRect();
+      W = Math.max(160, rect.width);
+      H = Math.max(160, rect.height);
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      R = Math.min(W, H) * 0.36;
+    }
+    function project(p) {
+      var cy = Math.cos(rot.y);
+      var sy = Math.sin(rot.y);
+      var x1 = p.x * cy - p.z * sy;
+      var z1 = p.x * sy + p.z * cy;
+      var cx = Math.cos(rot.x);
+      var sx = Math.sin(rot.x);
+      var y1 = p.y * cx - z1 * sx;
+      var z2 = p.y * sx + z1 * cx;
+      var depth = 3.1;
+      var scale = (depth * R) / (depth - z2);
+      return { x: W / 2 + x1 * scale, y: H / 2 + y1 * scale, z: z2, s: scale / R };
+    }
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      var projected = POINTS.map(project);
+      var pulse = (Date.now() % 2600) / 2600;
+      for (var e = 0; e < EDGES.length; e += 1) {
+        var a = projected[EDGES[e].a];
+        var b = projected[EDGES[e].b];
+        var depth = (a.z + b.z) / 2;
+        var alpha = 0.06 + Math.max(0, depth + 1) * 0.14;
+        ctx.strokeStyle = 'rgba(232, 179, 75, ' + alpha.toFixed(3) + ')';
+        ctx.lineWidth = 0.7 + Math.max(0, depth) * 0.6;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        var t = (pulse + e * 0.13) % 1;
+        var px = a.x + (b.x - a.x) * t;
+        var py = a.y + (b.y - a.y) * t;
+        if (depth > -0.2) {
+          ctx.fillStyle = 'rgba(255, 236, 200, ' + (0.25 + 0.5 * Math.max(0, depth)).toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.arc(px, py, 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      var order = projected.map(function (p, i) { return { p: p, i: i }; });
+      order.sort(function (m, n) { return m.p.z - n.p.z; });
+      for (var k = 0; k < order.length; k += 1) {
+        var item = order[k];
+        var p = item.p;
+        var front = Math.max(0, Math.min(1, (p.z + 1) / 2));
+        var size = (10 + front * 16) * (p.s * 1.6);
+        ctx.globalAlpha = 0.25 + front * 0.75;
+        ctx.drawImage(glow, p.x - size / 2, p.y - size / 2, size, size);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = front > 0.55 ? 'rgba(255, 240, 205, 0.95)' : 'rgba(232, 179, 75, 0.8)';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 1.2 + front * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+        if (front > 0.52 && POINTS[item.i].label) {
+          ctx.fillStyle = 'rgba(240, 232, 214, ' + (0.25 + front * 0.6).toFixed(3) + ')';
+          ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+          ctx.fillText(POINTS[item.i].label, p.x + 7, p.y + 3);
+        }
+      }
+    }
+    function tick() {
+      if (!dragging) {
+        if (spinning) rot.y += 0.0022;
+        rot.y += vel.y;
+        rot.x += vel.x;
+        vel.y *= 0.94;
+        vel.x *= 0.94;
+        if (rot.x > 1.1) rot.x = 1.1;
+        if (rot.x < -1.1) rot.x = -1.1;
+      }
+      draw();
+      window.requestAnimationFrame(tick);
+    }
+    stage.addEventListener('pointerdown', function (event) {
+      dragging = true;
+      last = { x: event.clientX, y: event.clientY };
+      stage.setPointerCapture(event.pointerId);
+    });
+    stage.addEventListener('pointermove', function (event) {
+      if (!dragging || !last) return;
+      var dx = event.clientX - last.x;
+      var dy = event.clientY - last.y;
+      rot.y += dx * 0.008;
+      rot.x += dy * 0.006;
+      if (rot.x > 1.1) rot.x = 1.1;
+      if (rot.x < -1.1) rot.x = -1.1;
+      vel.y = dx * 0.0008;
+      vel.x = dy * 0.0006;
+      last = { x: event.clientX, y: event.clientY };
+    });
+    stage.addEventListener('pointerup', function () { dragging = false; last = null; });
+    stage.addEventListener('pointercancel', function () { dragging = false; last = null; });
+    expandBtn.addEventListener('click', toggleExpand);
+    spinBtn.addEventListener('click', function () {
+      spinning = !spinning;
+      spinBtn.textContent = spinning ? '停住自转' : '恢复自转';
+    });
+    window.addEventListener('message', function (event) {
+      var data = event.data;
+      if (!data || data.source !== 'dsh-embed' || data.type !== 'expanded') return;
+      expanded = data.value === true;
+      paintExpand();
+      window.setTimeout(function () { resize(); report(); }, 60);
+    });
+    var resizeTimer = null;
+    window.addEventListener('resize', function () {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(function () { resize(); report(); }, 120);
+    });
+    buildGlow();
+    resize();
+    tick();
+    report();
+  })();
+  </script>
+</div>

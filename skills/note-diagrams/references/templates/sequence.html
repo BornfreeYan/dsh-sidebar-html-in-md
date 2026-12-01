@@ -1,0 +1,149 @@
+<!-- embed h=380 -->
+<div class="nd-widget nd-seq">
+  <style>
+    .nd-widget.nd-seq { font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #d6d6d6; }
+    .nd-widget.nd-seq .nd-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .nd-widget.nd-seq .nd-btn { font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; color: #d6d6d6; background: #222; border: 1px solid #3a3a3a; border-radius: 4px; }
+    .nd-widget.nd-seq .nd-btn:hover { border-color: #e8b34b; color: #f0c878; }
+    .nd-widget.nd-seq .nd-stage { position: relative; width: 100%; }
+    .nd-widget.nd-seq .nd-parts { display: flex; gap: 6px; }
+    .nd-widget.nd-seq .nd-part { flex: 1 1 0; min-width: 0; padding: 4px 6px; text-align: center; border: 1px solid #3a3a3a; border-radius: 4px; background: #191919; color: #e6e6e6; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nd-widget.nd-seq .nd-plot { position: relative; }
+    .nd-widget.nd-seq .nd-life { position: absolute; width: 1px; background: #2f2f2f; }
+    .nd-widget.nd-seq .nd-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .nd-widget.nd-seq .nd-plot svg line { stroke: #6a6a6a; stroke-width: 1.2; }
+    .nd-widget.nd-seq .nd-plot svg line.nd-dashed { stroke-dasharray: 3 3; stroke: #4a4a4a; }
+    .nd-widget.nd-seq .nd-plot svg polygon { fill: #6a6a6a; }
+    .nd-widget.nd-seq .nd-plot svg path.nd-loop { fill: none; stroke: #7a6226; stroke-width: 1.2; }
+    .nd-widget.nd-seq .nd-label { position: absolute; transform: translateX(-50%); font-size: 11px; color: #b8b8b8; white-space: nowrap; }
+    .nd-widget.nd-seq .nd-label.nd-back { color: #8a8a8a; }
+    .nd-widget.nd-seq .nd-label.nd-self { color: #f0c878; }
+    .nd-widget.nd-seq.is-expanded { position: fixed; inset: 40px 24px; z-index: 99999; overflow: auto; padding: 24px; border-radius: 8px; background: #121212; border: 1px solid #3a3a3a; box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
+  </style>
+  <div class="nd-bar">
+    <button class="nd-btn" data-act="expand" type="button">⤢ 放大</button>
+  </div>
+  <div class="nd-stage">
+    <div class="nd-parts"></div>
+    <div class="nd-plot"></div>
+  </div>
+  <script>
+  (function () {
+    var PARTS = ['笔记 .md', '预览插件', '沙箱 iframe'];
+    var MSGS = [
+      { from: 0, to: 1, label: '切分文档，发现标记' },
+      { from: 1, to: 2, label: 'srcdoc + sandbox=allow-scripts' },
+      { from: 2, to: 2, label: 'CSS / JS 真正执行', self: true },
+      { from: 2, to: 1, label: 'postMessage({ type: "height" })', back: true },
+      { from: 1, to: 0, label: '文件本身不回写', back: true, dashed: true }
+    ];
+    var ROW = 40;
+    var root = document.querySelector('.nd-widget.nd-seq');
+    var stage = root.querySelector('.nd-stage');
+    var parts = root.querySelector('.nd-parts');
+    var plot = root.querySelector('.nd-plot');
+    var expandBtn = root.querySelector('[data-act="expand"]');
+    var expanded = false;
+    function inFrame() { return window.parent !== window; }
+    function report() {
+      if (!inFrame()) return;
+      window.parent.postMessage({ source: 'dsh-embed', type: 'height', value: Math.ceil(document.body.scrollHeight) + 2 }, '*');
+    }
+    function paintExpand() {
+      expandBtn.textContent = expanded ? '⤡ 缩小' : '⤢ 放大';
+      root.classList.toggle('is-expanded', expanded && !inFrame());
+    }
+    function closeSelf() { expanded = false; paintExpand(); document.removeEventListener('keydown', onKey); }
+    function onKey(event) { if (event.key === 'Escape') closeSelf(); }
+    function toggleExpand() {
+      if (inFrame()) { window.parent.postMessage({ source: 'dsh-embed', type: expanded ? 'collapse' : 'expand' }, '*'); return; }
+      expanded = !expanded;
+      paintExpand();
+      if (expanded) document.addEventListener('keydown', onKey);
+      else document.removeEventListener('keydown', onKey);
+    }
+    PARTS.forEach(function (name) {
+      var el = document.createElement('div');
+      el.className = 'nd-part';
+      el.textContent = name;
+      el.title = name;
+      parts.appendChild(el);
+    });
+    function layout() {
+      var W = stage.clientWidth || 320;
+      var n = PARTS.length;
+      var colW = W / n;
+      var centers = [];
+      for (var i = 0; i < n; i += 1) centers.push(colW * (i + 0.5));
+      var H = MSGS.length * ROW + 6;
+      plot.style.height = H + 'px';
+      plot.innerHTML = '';
+      var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+      var life = '';
+      centers.forEach(function (x) {
+        var line = document.createElement('div');
+        line.className = 'nd-life';
+        line.style.left = Math.round(x) + 'px';
+        line.style.top = '0px';
+        line.style.height = H + 'px';
+        plot.appendChild(line);
+        life += '';
+      });
+      MSGS.forEach(function (m, index) {
+        var y = index * ROW + ROW / 2;
+        if (m.self === true) {
+          var x = centers[m.from];
+          var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          path.setAttribute('class', 'nd-loop');
+          path.setAttribute('d', 'M' + x + ',' + (y - 8) + ' C' + (x + 46) + ',' + (y - 8) + ' ' + (x + 46) + ',' + (y + 8) + ' ' + x + ',' + (y + 8));
+          svg.appendChild(path);
+          var selfLabel = document.createElement('div');
+          selfLabel.className = 'nd-label nd-self';
+          selfLabel.style.left = Math.round(x + 52) + 'px';
+          selfLabel.style.top = (y - 20) + 'px';
+          selfLabel.textContent = m.label;
+          plot.appendChild(selfLabel);
+          return;
+        }
+        var x1 = centers[m.from];
+        var x2 = centers[m.to];
+        var line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', x1);
+        line.setAttribute('x2', x2);
+        line.setAttribute('y1', y);
+        line.setAttribute('y2', y);
+        if (m.dashed === true) line.setAttribute('class', 'nd-dashed');
+        svg.appendChild(line);
+        var dir = x2 > x1 ? -1 : 1;
+        var head = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+        head.setAttribute('points', (x2 + dir * 7) + ',' + (y - 4) + ' ' + x2 + ',' + y + ' ' + (x2 + dir * 7) + ',' + (y + 4));
+        svg.appendChild(head);
+        var label = document.createElement('div');
+        label.className = 'nd-label' + (m.back === true ? ' nd-back' : '');
+        label.style.left = Math.round((x1 + x2) / 2) + 'px';
+        label.style.top = (y - 21) + 'px';
+        label.textContent = m.label;
+        plot.appendChild(label);
+      });
+      plot.appendChild(svg);
+    }
+    expandBtn.addEventListener('click', toggleExpand);
+    window.addEventListener('message', function (event) {
+      var data = event.data;
+      if (!data || data.source !== 'dsh-embed' || data.type !== 'expanded') return;
+      expanded = data.value === true;
+      paintExpand();
+      layout();
+      report();
+    });
+    var resizeTimer = null;
+    window.addEventListener('resize', function () {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(function () { layout(); report(); }, 120);
+    });
+    layout();
+    report();
+  })();
+  </script>
+</div>
