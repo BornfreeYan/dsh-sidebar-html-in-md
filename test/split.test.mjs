@@ -33,6 +33,12 @@ const React = {
   useMemo(factory) {
     return factory()
   },
+  useState(initial) {
+    return [typeof initial === 'function' ? initial() : initial, () => {}]
+  },
+  useEffect(effect) {
+    effect()
+  },
 }
 
 const registry = {
@@ -148,6 +154,35 @@ test('a group survives blank lines and raw-text bodies', () => {
   assert.match(frame.props.srcDoc, /文字行不带尖括号/)
   assert.equal(frame.props.style.height, '500px')
   assert.ok(!/接下来的正文/.test(frame.props.srcDoc), 'prose after the block stays outside the frame')
+})
+
+test('a marked note reports the preview/edit toggle to the host', () => {
+  const { descriptor, ctx } = mount()
+  const states = []
+  let controls = null
+  descriptor.component({
+    content: '<!-- embed -->\n<div>x</div>\n',
+    ctx,
+    onToolbarState: (state) => states.push(state),
+    onToolbarControls: (next) => { controls = next },
+  })
+  assert.equal(states.length, 1)
+  assert.equal(states[0].modes, true, 'the host draws 预览/编辑 from this flag')
+  assert.equal(states[0].mode, 'preview')
+  assert.equal(states[0].editable, false)
+  assert.equal(typeof controls.setMode, 'function')
+})
+
+test('a delegated note reports no toolbar state at all', () => {
+  const { descriptor, ctx } = mount()
+  const states = []
+  descriptor.component({
+    content: '# 普通笔记\n',
+    ctx,
+    onToolbarState: (state) => states.push(state),
+    onToolbarControls: () => { throw new Error('must not claim the toolbar') },
+  })
+  assert.equal(states.length, 0, 'the shipped viewer keeps owning the header')
 })
 
 test('two markers in a row stay two frames', () => {
