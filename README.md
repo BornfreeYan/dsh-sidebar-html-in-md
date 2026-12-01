@@ -40,14 +40,17 @@
 沙箱里的 widget 长不出自己的框，所以它「申请」，插件「照办」。两条消息：
 
 ```js
-// 铺满界面（Esc 关闭）
+// 铺满界面 / 收回
 window.parent.postMessage({ source: 'dsh-embed', type: 'expand' }, '*')
+window.parent.postMessage({ source: 'dsh-embed', type: 'collapse' }, '*')
 
 // 请求高度（80–4000px），避免框内出现滚动条
 window.parent.postMessage({ source: 'dsh-embed', type: 'height', value: 520 }, '*')
 ```
 
 插件只认 `event.source` 是**自己那几个 iframe** 的消息，页面上别的东西驱动不了它。
+反向还有一条：插件在全屏切换时会给对应 iframe 发 `{ type: 'expanded', value }`，
+widget 靠它把按钮文案从「放大」切到「缩小」——否则按钮点完不知道自己是开是关。
 
 博客里 widget 是**内联**的（没有 iframe），这两条消息没有接收方——所以模板要自己兜底：
 `window.parent === window` 时改成 `position: fixed` 自铺满，高度则天然由页面撑开。
