@@ -1,0 +1,5 @@
+# Bundle patch: one host row. The browser half (lib/client.js) registers the
+# file viewer against the `betterSidebar` service at runtime.
+- insert:
+    - id: sidebar-html-in-md
+      name: dsh-sidebar-html-in-md

@@ -1,0 +1,26 @@
+{
+  "name": "dsh-sidebar-html-in-md",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Markdown 里内嵌的 HTML 片段，在 DSH Better Sidebar 的预览中沙箱运行。",
+  "keywords": ["dsh", "dsh-plugin", "markdown", "html", "sidebar"],
+  "license": "MIT",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js", "lib", "cordis.patch.yml", "README.md"],
+  "engines": { "node": ">=20" },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": []
+    }
+  }
+}

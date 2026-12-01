@@ -1,0 +1,181 @@
+// Unit tests for the browser half. The bundle is a plain IIFE that talks to
+// `window.__ModuleLoader__` and `require`-provided modules, so the harness
+// below supplies both and then drives the real registration path:
+// apply(ctx) -> registerFileViewer(descriptor) -> descriptor.component(props).
+
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+let captured = null
+
+globalThis.window = {
+  __ModuleLoader__: {
+    load(module) {
+      captured = module
+      return module
+    },
+  },
+}
+
+await import('../lib/client.js')
+
+/** Minimal React stand-in: flattening children + immediate useMemo. */
+const React = {
+  createElement(type, props) {
+    const children = []
+    const push = (child) => {
+      if (Array.isArray(child)) child.forEach(push)
+      else if (child !== undefined && child !== null) children.push(child)
+    }
+    for (const arg of Array.prototype.slice.call(arguments, 2)) push(arg)
+    return { type, props: props ?? {}, children }
+  },
+  useMemo(factory) {
+    return factory()
+  },
+}
+
+const registry = {
+  react: React,
+  '@deepseek-ai/dsh-client-ui-primitives': { MarkdownText: 'MarkdownText' },
+}
+
+/** Build the plugin's exports and register it against a fake sidebar service. */
+function mount() {
+  let registered = null
+  let builtin = null
+  const service = {
+    registerFileViewer(descriptor) {
+      registered = descriptor
+      return () => { registered = null }
+    },
+    getFileViewers() {
+      return [
+        builtin,
+        registered,
+      ].filter(Boolean)
+    },
+  }
+  builtin = {
+    id: 'markdown',
+    exts: ['md', 'markdown'],
+    priority: 0,
+    component: function BuiltinMarkdown() { return null },
+  }
+  const scoped = {
+    get: (name) => (name === 'betterSidebar' ? service : undefined),
+    effect: (fn) => fn(),
+  }
+  const ctx = {
+    get: scoped.get,
+    inject: (_deps, callback) => callback(scoped),
+  }
+  const exports = captured.factory((name) => registry[name])
+  exports.apply(ctx)
+  assert.ok(registered, 'the viewer must register itself')
+  return { descriptor: registered, ctx }
+}
+
+const render = (content) => {
+  const { descriptor, ctx } = mount()
+  return descriptor.component({ content, ctx })
+}
+/**
+ * Walk the tree and resolve every EmbedFrame occurrence into the `<iframe>`
+ * element it renders (our fake createElement keeps components as functions).
+ */
+const frames = (tree) => {
+  const found = []
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return
+    if (node.type === 'iframe') {
+      found.push(node)
+      return
+    }
+    if (typeof node.type === 'function' && node.type.name === 'EmbedFrame') {
+      found.push(node.type(node.props))
+      return
+    }
+    for (const child of node.children ?? []) walk(child)
+  }
+  walk(tree)
+  return found
+}
+
+test('a marked block renders inside a sandboxed iframe', () => {
+  const tree = render('## 标题\n\n<!-- embed h=300 -->\n<div id="demo">hi</div>\n\n后面还有正文。\n')
+  const [frame] = frames(tree)
+  assert.ok(frame, 'expected one iframe')
+  assert.equal(frame.props.sandbox, 'allow-scripts')
+  assert.equal(frame.props.style.height, '300px')
+  assert.match(frame.props.srcDoc, /<div id="demo">hi<\/div>/)
+  assert.match(frame.props.srcDoc, /^<!doctype html>/)
+})
+
+test('markdown around the block is still markdown', () => {
+  const tree = render('## 标题\n\n<!-- embed -->\n<div>hi</div>\n\n后面还有正文。\n')
+  const types = (tree.children ?? []).map((child) => child && child.type)
+  assert.ok(types.includes('MarkdownText'), 'markdown runs render through MarkdownText')
+  assert.ok(
+    types.some((type) => typeof type === 'function' && type.name === 'EmbedFrame'),
+    'the block renders as a frame',
+  )
+  assert.equal(frames(tree).length, 1)
+  const md = (tree.children ?? []).filter((child) => child && child.type === 'MarkdownText')
+  assert.match(md.map((node) => node.props.text).join('\n'), /## 标题/)
+  assert.match(md.map((node) => node.props.text).join('\n'), /后面还有正文/, 'prose after the block is not swallowed')
+})
+
+test('a group survives blank lines and raw-text bodies', () => {
+  const content = [
+    '<!-- embed h=500 -->',
+    '<style>',
+    '.x {',
+    '  color: red;',
+    '}',
+    '',
+    '</style>',
+    '<div class="x">',
+    '  文字行不带尖括号',
+    '</div>',
+    '',
+    '接下来的正文。',
+    '',
+  ].join('\n')
+  const [frame] = frames(render(content))
+  assert.ok(frame)
+  assert.match(frame.props.srcDoc, /color: red/)
+  assert.match(frame.props.srcDoc, /文字行不带尖括号/)
+  assert.equal(frame.props.style.height, '500px')
+})
+
+test('height defaults and clamps', () => {
+  const plain = frames(render('<!-- embed -->\n<div>x</div>\n'))[0]
+  assert.equal(plain.props.style.height, '360px')
+  const small = frames(render('<!-- embed h=10 -->\n<div>x</div>\n'))[0]
+  assert.equal(small.props.style.height, '120px')
+  const big = frames(render('<!-- embed height=99999 -->\n<div>x</div>\n'))[0]
+  assert.equal(big.props.style.height, '2000px')
+})
+
+test('a marker inside a fenced code block is content, not a widget', () => {
+  const content = ['```md', '<!-- embed -->', '<div>x</div>', '```', ''].join('\n')
+  const tree = render(content)
+  assert.equal(frames(tree).length, 0, 'no iframe from a fenced marker')
+  assert.equal(tree.type.name, 'BuiltinMarkdown', 'the whole note delegates untouched')
+  assert.equal(tree.props.content, content, 'and keeps the fence as written')
+})
+
+test('a note without a marker is handed back to the built-in viewer', () => {
+  const tree = render('# 普通笔记\n\n没有任何标记。\n')
+  assert.equal(typeof tree.type, 'function', 'delegates to the shipped component')
+  assert.equal(tree.type.name, 'BuiltinMarkdown')
+  assert.equal(tree.props.viewerId, 'markdown')
+  assert.equal(tree.props.content, '# 普通笔记\n\n没有任何标记。\n', 'props pass through untouched')
+})
+
+test('a marker with no HTML after it produces no widget', () => {
+  const tree = render('<!-- embed -->\n\n只是正文。\n')
+  assert.notEqual(tree.type, 'iframe')
+  assert.equal(tree.type.name, 'BuiltinMarkdown', 'nothing was lifted, so the note delegates')
+})
