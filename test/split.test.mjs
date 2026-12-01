@@ -257,6 +257,40 @@ test('the save request carries the draft, the path and the mtime baseline', () =
   assert.equal(noBaseline.url.searchParams.get('cwd'), null)
 })
 
+test('a mermaid fence hands the note back instead of degrading the diagram', () => {
+  const content = [
+    '## 一节',
+    '',
+    '<!-- embed -->',
+    '<div>x</div>',
+    '',
+    '```mermaid',
+    'flowchart LR',
+    '  A --> B',
+    '```',
+    '',
+  ].join('\n')
+  const { descriptor, ctx } = mount()
+  const tree = descriptor.component({ content, ctx })
+  const nodes = allNodes(tree)
+  assert.ok(
+    nodes.some((node) => typeof node.type === 'function' && node.type.name === 'BuiltinMarkdown'),
+    'the shipped viewer renders the note',
+  )
+  assert.equal(frames(tree).length, 0, 'no widget frame: the whole note is delegated')
+  assert.ok(
+    nodes.some((node) => node.type === 'div' && String(node.children[0]).indexOf('Mermaid') >= 0),
+    'the pane explains why it stepped aside',
+  )
+})
+
+test('a mermaid fence inside another fence is just text', () => {
+  const { descriptor } = mount()
+  const content = ['````md', '```mermaid', 'A --> B', '```', '````', ''].join('\n')
+  assert.equal(descriptor.__test.containsMermaidFence(content), false)
+  assert.equal(descriptor.__test.containsMermaidFence('```mermaid\nA --> B\n```\n'), true)
+})
+
 test('the outline button appears only when the note has headings', () => {
   const withHeadings = render('## 有一节\n\n<!-- embed -->\n<div>x</div>\n')
   const button = allNodes(withHeadings).find(

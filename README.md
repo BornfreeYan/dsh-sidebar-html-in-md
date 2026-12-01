@@ -60,6 +60,9 @@ dsh plugin --profile web remove dsh-sidebar-html-in-md
 
 ## 已知限制
 
+- **不渲染 Mermaid。** 带标记的笔记里一旦出现 ```mermaid，整个文件会交回内置预览（并在顶部说明），
+  所以图不会退化成代码块，但那篇笔记里的 widget 也不跑了。
+- **预览读的是草稿**：编辑模式下改完，直接切「预览」就能看到新内容，不需要先保存。
 - **保存借用 Better Sidebar 的私有路由** `sidebar/write`（`POST text/plain`，带 `expectedMtimeMs` 冲突检测）。
   DSH 客户端插件没有公开的文件写入 API，所以这是唯一可行路径；它随 Better Sidebar 升级可能变化，
   失败会在预览区里直接显示，不会静默丢稿。
