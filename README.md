@@ -35,6 +35,23 @@
 - 含标记的文件，内容区右上会出现「目录」按钮，点开列出 **H1–H6**（按层级缩进），点击即跳转并高亮当前小节。
   目录只读 Markdown 的标题：**HTML 块里的 `<h2>` 不算**（那一块被当成一个整体），**代码块里的 `#` 也不算**。
 
+## 放大与自动高度：widget 侧协议
+
+沙箱里的 widget 长不出自己的框，所以它「申请」，插件「照办」。两条消息：
+
+```js
+// 铺满界面（Esc 关闭）
+window.parent.postMessage({ source: 'dsh-embed', type: 'expand' }, '*')
+
+// 请求高度（80–4000px），避免框内出现滚动条
+window.parent.postMessage({ source: 'dsh-embed', type: 'height', value: 520 }, '*')
+```
+
+插件只认 `event.source` 是**自己那几个 iframe** 的消息，页面上别的东西驱动不了它。
+
+博客里 widget 是**内联**的（没有 iframe），这两条消息没有接收方——所以模板要自己兜底：
+`window.parent === window` 时改成 `position: fixed` 自铺满，高度则天然由页面撑开。
+
 ## 安装
 
 ```powershell

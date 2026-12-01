@@ -15,10 +15,17 @@ globalThis.window = {
       return module
     },
   },
+  addEventListener() {},
+  removeEventListener() {},
 }
 
-// Only `baseURI` is read (the write route resolves against it).
-globalThis.document = { baseURI: 'http://127.0.0.1:3080/' }
+// Only `baseURI` is read (the write route resolves against it); the listeners
+// are no-ops because no test dispatches a real event.
+globalThis.document = {
+  baseURI: 'http://127.0.0.1:3080/',
+  addEventListener() {},
+  removeEventListener() {},
+}
 
 await import('../lib/client.js')
 
@@ -289,6 +296,19 @@ test('a mermaid fence inside another fence is just text', () => {
   const content = ['````md', '```mermaid', 'A --> B', '```', '````', ''].join('\n')
   assert.equal(descriptor.__test.containsMermaidFence(content), false)
   assert.equal(descriptor.__test.containsMermaidFence('```mermaid\nA --> B\n```\n'), true)
+})
+
+test('widget messages are trusted only from this protocol and clamped', () => {
+  const { descriptor } = mount()
+  const parse = descriptor.__test.parseEmbedMessage
+  assert.deepEqual(parse({ source: 'dsh-embed', type: 'expand' }), { type: 'expand' })
+  assert.deepEqual(parse({ source: 'dsh-embed', type: 'height', value: '520' }), { type: 'height', value: 520 })
+  assert.deepEqual(parse({ source: 'dsh-embed', type: 'height', value: 5 }), { type: 'height', value: 80 })
+  assert.deepEqual(parse({ source: 'dsh-embed', type: 'height', value: 99999 }), { type: 'height', value: 4000 })
+  assert.equal(parse({ source: 'someone-else', type: 'expand' }), null)
+  assert.equal(parse({ type: 'expand' }), null)
+  assert.equal(parse('expand'), null)
+  assert.equal(parse({ source: 'dsh-embed', type: 'height', value: 'tall' }), null)
 })
 
 test('the outline button appears only when the note has headings', () => {
