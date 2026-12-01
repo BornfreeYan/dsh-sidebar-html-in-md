@@ -17,6 +17,9 @@ globalThis.window = {
   },
 }
 
+// Only `baseURI` is read (the write route resolves against it).
+globalThis.document = { baseURI: 'http://127.0.0.1:3080/' }
+
 await import('../lib/client.js')
 
 /** Minimal React stand-in: flattening children + immediate useMemo. */
@@ -220,10 +223,38 @@ test('the outline reads markdown headings only', () => {
   const { descriptor } = mount()
   const headings = descriptor.__test.extractHeadings(descriptor.__test.splitDocument(content))
   assert.deepEqual(headings, [
+    { level: 1, text: '一级不进目录' },
     { level: 2, text: '二级 A' },
     { level: 3, text: '三级 B' },
+    { level: 4, text: '四级不进目录' },
     { level: 2, text: '链接 与 加粗' },
   ])
+})
+
+test('the save request carries the draft, the path and the mtime baseline', () => {
+  const { descriptor } = mount()
+  const request = descriptor.__test.writeRequest({
+    scope: { sessionId: 's-1', cwd: 'D:/notes' },
+    path: 'D:/notes/a b.md',
+    baselineMtime: 1700000000000,
+    text: '## 改过的内容\n',
+  })
+  assert.equal(request.init.method, 'POST')
+  assert.equal(request.init.body, '## 改过的内容\n')
+  assert.match(request.url.pathname, /\/sidebar\/write$/)
+  assert.equal(request.url.searchParams.get('sessionId'), 's-1')
+  assert.equal(request.url.searchParams.get('path'), 'D:/notes/a b.md')
+  assert.equal(request.url.searchParams.get('cwd'), 'D:/notes')
+  assert.equal(request.url.searchParams.get('expectedMtimeMs'), '1700000000000')
+
+  const noBaseline = descriptor.__test.writeRequest({
+    scope: { sessionId: 's-1' },
+    path: 'a.md',
+    baselineMtime: null,
+    text: 'x',
+  })
+  assert.equal(noBaseline.url.searchParams.get('expectedMtimeMs'), null, 'no gate without a baseline')
+  assert.equal(noBaseline.url.searchParams.get('cwd'), null)
 })
 
 test('the outline button appears only when the note has headings', () => {
