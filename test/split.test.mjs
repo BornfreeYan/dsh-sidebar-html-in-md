@@ -147,6 +147,33 @@ test('a group survives blank lines and raw-text bodies', () => {
   assert.match(frame.props.srcDoc, /color: red/)
   assert.match(frame.props.srcDoc, /文字行不带尖括号/)
   assert.equal(frame.props.style.height, '500px')
+  assert.ok(!/接下来的正文/.test(frame.props.srcDoc), 'prose after the block stays outside the frame')
+})
+
+test('a script element closes the run so later prose is not swallowed', () => {
+  // The regression this pins: a raw-text close used not to be counted, so the
+  // depth stayed positive and the rest of the note ended up inside the frame.
+  const content = [
+    '<!-- embed h=300 -->',
+    '<div class="probe">',
+    '  <style>.p { color: red }</style>',
+    '  <button id="b">go</button>',
+    '  <script>',
+    '    document.getElementById("b").onclick = () => 1',
+    '  </script>',
+    '</div>',
+    '',
+    '块之后的正文。',
+    '',
+    '## 下一个标题',
+    '',
+  ].join('\n')
+  const framesFound = frames(render(content))
+  assert.equal(framesFound.length, 1)
+  const [frame] = framesFound
+  assert.match(frame.props.srcDoc, /document\.getElementById/)
+  assert.ok(!/块之后的正文/.test(frame.props.srcDoc), 'prose must not enter the frame')
+  assert.ok(!/下一个标题/.test(frame.props.srcDoc), 'headings after the block must not enter the frame')
 })
 
 test('height defaults and clamps', () => {
