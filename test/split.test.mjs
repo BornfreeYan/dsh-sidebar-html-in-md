@@ -39,6 +39,9 @@ const React = {
   useEffect(effect) {
     effect()
   },
+  useRef(initial) {
+    return { current: initial ?? null }
+  },
 }
 
 const registry = {
@@ -118,18 +121,30 @@ test('a marked block renders inside a sandboxed iframe', () => {
   assert.match(frame.props.srcDoc, /^<!doctype html>/)
 })
 
+/** Every node of the fake tree, depth first. */
+const allNodes = (tree) => {
+  const out = []
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return
+    out.push(node)
+    for (const child of node.children ?? []) walk(child)
+  }
+  walk(tree)
+  return out
+}
+
 test('markdown around the block is still markdown', () => {
   const tree = render('## 标题\n\n<!-- embed -->\n<div>hi</div>\n\n后面还有正文。\n')
-  const types = (tree.children ?? []).map((child) => child && child.type)
-  assert.ok(types.includes('MarkdownText'), 'markdown runs render through MarkdownText')
+  const nodes = allNodes(tree)
+  assert.ok(nodes.some((node) => node.type === 'MarkdownText'), 'markdown runs render through MarkdownText')
   assert.ok(
-    types.some((type) => typeof type === 'function' && type.name === 'EmbedFrame'),
+    nodes.some((node) => typeof node.type === 'function' && node.type.name === 'EmbedFrame'),
     'the block renders as a frame',
   )
   assert.equal(frames(tree).length, 1)
-  const md = (tree.children ?? []).filter((child) => child && child.type === 'MarkdownText')
-  assert.match(md.map((node) => node.props.text).join('\n'), /## 标题/)
-  assert.match(md.map((node) => node.props.text).join('\n'), /后面还有正文/, 'prose after the block is not swallowed')
+  const text = nodes.filter((node) => node.type === 'MarkdownText').map((node) => node.props.text).join('\n')
+  assert.match(text, /## 标题/)
+  assert.match(text, /后面还有正文/, 'prose after the block is not swallowed')
 })
 
 test('a group survives blank lines and raw-text bodies', () => {
@@ -183,6 +198,47 @@ test('a delegated note reports no toolbar state at all', () => {
     onToolbarControls: () => { throw new Error('must not claim the toolbar') },
   })
   assert.equal(states.length, 0, 'the shipped viewer keeps owning the header')
+})
+
+test('the outline reads markdown headings only', () => {
+  const content = [
+    '# 一级不进目录',
+    '## 二级 A',
+    '### 三级 B',
+    '#### 四级不进目录',
+    '',
+    '<!-- embed -->',
+    '<h2>HTML 里的标题</h2>',
+    '',
+    '```sh',
+    '# 注释不是标题',
+    '```',
+    '',
+    '## [链接](x) 与 **加粗**',
+    '',
+  ].join('\n')
+  const { descriptor } = mount()
+  const headings = descriptor.__test.extractHeadings(descriptor.__test.splitDocument(content))
+  assert.deepEqual(headings, [
+    { level: 2, text: '二级 A' },
+    { level: 3, text: '三级 B' },
+    { level: 2, text: '链接 与 加粗' },
+  ])
+})
+
+test('the outline button appears only when the note has headings', () => {
+  const withHeadings = render('## 有一节\n\n<!-- embed -->\n<div>x</div>\n')
+  const button = allNodes(withHeadings).find(
+    (node) => node.type === 'button' && node.children[0] === '目录',
+  )
+  assert.ok(button, 'expected the 目录 button')
+  assert.equal(button.props['aria-expanded'], 'false')
+
+  const noHeadings = render('只是正文。\n\n<!-- embed -->\n<div>x</div>\n')
+  assert.equal(
+    allNodes(noHeadings).some((node) => node.type === 'button' && node.children[0] === '目录'),
+    false,
+  )
 })
 
 test('two markers in a row stay two frames', () => {
