@@ -150,6 +150,27 @@ test('a group survives blank lines and raw-text bodies', () => {
   assert.ok(!/接下来的正文/.test(frame.props.srcDoc), 'prose after the block stays outside the frame')
 })
 
+test('two markers in a row stay two frames', () => {
+  const content = [
+    '<!-- embed h=160 -->',
+    '<div id="a">short</div>',
+    '',
+    '<!-- embed -->',
+    '<div id="b">tall</div>',
+    '',
+    '结尾正文。',
+    '',
+  ].join('\n')
+  const found = frames(render(content))
+  assert.equal(found.length, 2, 'each marker opens its own frame')
+  assert.equal(found[0].props.style.height, '160px')
+  assert.match(found[0].props.srcDoc, /id="a"/)
+  assert.ok(!/id="b"/.test(found[0].props.srcDoc), 'the second widget must not leak into the first')
+  assert.equal(found[1].props.style.height, '360px')
+  assert.match(found[1].props.srcDoc, /id="b"/)
+  assert.ok(!/结尾正文/.test(found[1].props.srcDoc))
+})
+
 test('a script element closes the run so later prose is not swallowed', () => {
   // The regression this pins: a raw-text close used not to be counted, so the
   // depth stayed positive and the rest of the note ended up inside the frame.
