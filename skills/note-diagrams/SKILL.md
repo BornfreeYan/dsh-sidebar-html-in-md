@@ -84,6 +84,10 @@ window.parent.postMessage({ source: 'dsh-embed', type: 'collapse' }, '*')       
 不要再加一个"关闭"按钮——两种环境下它和「缩小」完全等效，多一个只会让人犹豫。
 Sidebar 的右上角那颗「关闭 · Esc」是**插件**画的，不是 widget 画的。
 
+**博客里自己铺满之后，必须重算一次布局**：写 `requestAnimationFrame(layout)`。
+绝对定位的节点和 SVG 都按旧宽度算过，改自己的尺寸**不会**触发窗口 `resize` 事件——
+只有 iframe（Sidebar）才会。漏了这一步，博客上就是"线走了、块没动"。
+
 ## 先抄模板，再改数据
 
 | 场景 | 模板 |

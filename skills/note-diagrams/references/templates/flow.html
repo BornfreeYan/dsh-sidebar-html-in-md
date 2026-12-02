@@ -64,7 +64,8 @@
       expandBtn.textContent = expanded ? '⤡ 缩小' : '⤢ 放大';
       root.classList.toggle('is-expanded', expanded && !inFrame());
     }
-    function closeSelf() { expanded = false; paintExpand(); document.removeEventListener('keydown', onKey); }
+    function relayout() { window.requestAnimationFrame(function () { layout(); }); }
+    function closeSelf() { expanded = false; paintExpand(); document.removeEventListener('keydown', onKey); relayout(); }
     function onKey(event) { if (event.key === 'Escape') closeSelf(); }
     function toggleExpand() {
       if (inFrame()) { window.parent.postMessage({ source: 'dsh-embed', type: expanded ? 'collapse' : 'expand' }, '*'); return; }
@@ -72,6 +73,7 @@
       paintExpand();
       if (expanded) document.addEventListener('keydown', onKey);
       else document.removeEventListener('keydown', onKey);
+      relayout();
     }
     function computeLayers() {
       var depth = {};
