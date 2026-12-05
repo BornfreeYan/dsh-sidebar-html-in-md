@@ -369,6 +369,22 @@ test('an in-note fragment resolves regardless of case', () => {
   assert.equal(findSlug(slugs, '不存在'), -1)
 })
 
+test('in-note links survive a renderer that drops hash-only hrefs', () => {
+  const { descriptor } = mount()
+  const { markAnchorLinks } = descriptor.__test
+  const slugs = ['agent-loop', '属性面板']
+  const out = markAnchorLinks('[Agent Loop](#agent-loop) 和 [属性](#属性面板)', slugs)
+  assert.match(out, /\]\(dshembed:agent-loop\)/, 'a known anchor is rewritten')
+  assert.match(out, /\]\(dshembed:属性面板\)/)
+  assert.equal(
+    markAnchorLinks('[x](#nowhere)', slugs),
+    '[x](#nowhere)',
+    'an unknown fragment is left for the host to handle',
+  )
+  const fenced = ['```md', '[x](#agent-loop)', '```'].join('\n')
+  assert.equal(markAnchorLinks(fenced, slugs), fenced, 'code samples are never rewritten')
+})
+
 test('the outline button appears only when the note has headings', () => {
   const withHeadings = render('## 有一节\n\n<!-- embed -->\n<div>x</div>\n')
   const button = allNodes(withHeadings).find(
