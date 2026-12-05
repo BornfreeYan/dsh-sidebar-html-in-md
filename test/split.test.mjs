@@ -359,6 +359,16 @@ test('heading slugs follow the GitHub shape and dedupe', () => {
   )
 })
 
+test('an in-note fragment resolves regardless of case', () => {
+  const { descriptor } = mount()
+  const { findSlug } = descriptor.__test
+  const slugs = ['验收三件新东西', 'agent-loop', '属性面板', '中文小节']
+  assert.equal(findSlug(slugs, 'Agent-Loop'), 1, 'a capitalised link still lands')
+  assert.equal(findSlug(slugs, 'agent-loop'), 1, 'the exact slug lands')
+  assert.equal(findSlug(slugs, '中文小节'), 3)
+  assert.equal(findSlug(slugs, '不存在'), -1)
+})
+
 test('the outline button appears only when the note has headings', () => {
   const withHeadings = render('## 有一节\n\n<!-- embed -->\n<div>x</div>\n')
   const button = allNodes(withHeadings).find(
