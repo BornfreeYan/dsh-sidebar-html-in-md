@@ -940,13 +940,28 @@ import { tags as hlTags } from '@lezer/highlight'
         [doc],
       )
       const embeds = blocks === null ? [] : blocks.filter((block) => block.kind === 'embed')
-      const hasEmbeds = embeds.length > 0
+      // Whether this FILE carries a widget. Read from both the disk text and the
+      // draft, and then kept true for the rest of the file's visit: a half-typed
+      // ``` fence swallows every marker for a keystroke, and flipping the view
+      // mid-edit would unmount the editor and throw the unsaved draft away.
+      const diskEmbeds = useMemo(
+        () => content.indexOf('<!--') !== -1
+          && splitDocument(content).some((block) => block.kind === 'embed'),
+        [content],
+      )
+      const takeoverRef = useRef(null)
+      if (takeoverRef.current === null || takeoverRef.current.path !== props.path) {
+        takeoverRef.current = { path: props.path, on: false }
+      }
+      if (diskEmbeds || embeds.length > 0) takeoverRef.current.on = true
+      const hasEmbeds = takeoverRef.current.on
       // A note that carries both a widget and a Mermaid fence is handed back to
       // the shipped renderer: this plugin has no Mermaid, and silently turning
-      // the diagram into a code block would corrupt the note.
+      // the diagram into a code block would corrupt the note. Read from the disk
+      // text for the same reason: the decision must not move while typing.
       const mermaid = useMemo(
-        () => (hasEmbeds ? containsMermaidFence(doc.body) : false),
-        [doc, hasEmbeds],
+        () => (diskEmbeds || embeds.length > 0 ? containsMermaidFence(content) : false),
+        [content, diskEmbeds],
       )
       const takeOver = hasEmbeds && !mermaid
       const headings = useMemo(() => (blocks === null ? [] : extractHeadings(blocks)), [blocks])
@@ -1241,7 +1256,12 @@ import { tags as hlTags } from '@lezer/highlight'
 
       // Nothing to take over — no marker anywhere, or the note needs Mermaid —
       // so hand the file back to the shipped viewer and keep its behaviour.
-      if (!takeOver) {
+      //
+      // BUILT, not returned, here: every hook below must still run on every
+      // render. Returning early skipped the outline hook whenever the decision
+      // flipped, which is exactly what React reports as error #300 ("rendered
+      // more hooks than during the previous render").
+      const delegated = takeOver ? null : (() => {
         const builtin = findEnabledViewer(props.ctx, ['md', 'markdown'])
         if (builtin !== null && typeof builtin.component === 'function') {
           const inner = h(builtin.component, Object.assign({}, props, { viewerId: builtin.id }))
@@ -1257,11 +1277,15 @@ import { tags as hlTags } from '@lezer/highlight'
           ])
         }
         return h(Notice, { text: 'dsh-sidebar-html-in-md：没有找到内置 Markdown 预览器。' })
-      }
+      })()
 
       // The editor outline needs source offsets, the preview one needs the
       // rendered elements; same shape, different address space.
       const editHeadings = useMemo(() => (mode === 'edit' ? headingOffsets(draft) : []), [draft, mode])
+
+      // Every hook has run; only now is it safe to hand the file back.
+      if (delegated !== null) return delegated
+
       const outline = mode === 'edit' ? editHeadings : headings
       const showToc = outline.length > 0
 
