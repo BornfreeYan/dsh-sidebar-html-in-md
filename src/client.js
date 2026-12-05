@@ -488,8 +488,14 @@ import { tags as hlTags } from '@lezer/highlight'
       '.cm-activeLineGutter': { backgroundColor: 'transparent', color: '#8a8a8a' },
       '.cm-cursor': { borderLeftColor: '#e8b34b', borderLeftWidth: '2px' },
       '&.cm-focused': { outline: 'none' },
-      '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': {
-        backgroundColor: 'rgba(232, 179, 75, .22)',
+      // Selection needs three rules, not one selector list: CodeMirror draws it
+      // with divs (`drawSelection`) and also falls back to the native selection,
+      // and its base theme paints those divs light lavender.
+      '.cm-selectionBackground': { backgroundColor: 'rgba(232, 179, 75, .32)' },
+      '&.cm-focused .cm-selectionBackground': { backgroundColor: 'rgba(232, 179, 75, .40)' },
+      '.cm-content ::selection, .cm-line ::selection': {
+        backgroundColor: 'rgba(232, 179, 75, .38)',
+        color: '#fff7e6',
       },
     })
 
@@ -704,7 +710,10 @@ import { tags as hlTags } from '@lezer/highlight'
       'letter-spacing:.2px}',
       '.dsh-md-embed__cm{flex:1 1 auto;min-height:0;display:flex;overflow:hidden}',
       '.dsh-md-embed__cm > .cm-editor{flex:1 1 auto;min-width:0}',
-      '.dsh-md-embed__cm .cm-editor.cm-focused{outline:none}',
+      '.dsh-md-embed__cm .cm-selectionBackground{background-color:rgba(232,179,75,.32)!important}',
+      '.dsh-md-embed__cm .cm-editor.cm-focused .cm-selectionBackground{background-color:rgba(232,179,75,.42)!important}',
+      '.dsh-md-embed__cm .cm-editor ::selection{background-color:rgba(232,179,75,.40)!important;color:#fff7e6!important}',
+      '.dsh-md-embed__cm .cm-editor .cm-content{color:#d6d6d6}',      '.dsh-md-embed__cm .cm-editor.cm-focused{outline:none}',
       '.dsh-md-embed__meta{margin:0 0 2px}',
       '.dsh-md-embed__metabtn{display:block;width:100%;text-align:left;font:inherit;font-size:11.5px;padding:5px 8px;cursor:pointer;color:var(--dsw-alias-text-tertiary,#8a8a8a);background:#191919;border:1px solid #2a2a2a;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.dsh-md-embed__metabtn:hover{color:#b8b8b8;border-color:#3a3a3a}',
