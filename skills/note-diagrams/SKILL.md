@@ -93,7 +93,7 @@ Sidebar 的右上角那颗「关闭 · Esc」是**插件**画的，不是 widget
 | 场景 | 模板 |
 |---|---|
 | 层级、分类、概念关系、思维导图 | `references/templates/tree.html` |
-| 流程、判断分支、调用链 | `references/templates/flow.html` |
+| 流程、判断分支、调用链 | `references/templates/flow.html`（带 ▶播放 / 〉单步 / ↺重置） |
 | 多参与者按时间顺序的消息 | `references/templates/sequence.html` |
 | 数值对比、进度、覆盖度 | `references/templates/compare.html` |
 

@@ -1,34 +1,43 @@
-<!-- embed h=400 -->
+<!-- embed h=430 -->
 <div class="nd-widget nd-flow">
   <style>
     .nd-widget.nd-flow { font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #d6d6d6; }
     .nd-widget.nd-flow .nd-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
     .nd-widget.nd-flow .nd-btn { font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; color: #d6d6d6; background: #222; border: 1px solid #3a3a3a; border-radius: 4px; }
     .nd-widget.nd-flow .nd-btn:hover { border-color: #e8b34b; color: #f0c878; }
+    .nd-widget.nd-flow .nd-btn:disabled { opacity: .4; cursor: default; border-color: #3a3a3a; color: #d6d6d6; }
     .nd-widget.nd-flow .nd-stage { position: relative; width: 100%; }
     .nd-widget.nd-flow .nd-edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-    .nd-widget.nd-flow .nd-edges path { fill: none; stroke: #4a4a4a; stroke-width: 1.2; }
+    .nd-widget.nd-flow .nd-edges path { fill: none; stroke: #4a4a4a; stroke-width: 1.2; transition: stroke .25s, stroke-width .25s; }
+    .nd-widget.nd-flow .nd-edges path.is-done { stroke: #e8b34b; stroke-width: 1.8; }
     .nd-widget.nd-flow .nd-edges text { fill: #8a8a8a; font-size: 10.5px; font-family: inherit; }
     .nd-widget.nd-flow .nd-nodes { position: relative; }
-    .nd-widget.nd-flow .nd-node { position: absolute; box-sizing: border-box; padding: 6px 9px; border: 1px solid #3a3a3a; border-radius: 5px; background: #191919; color: #e6e6e6; text-align: center; transition: border-color .15s, background .15s; }
+    .nd-widget.nd-flow .nd-node { position: absolute; box-sizing: border-box; padding: 6px 9px; border: 1px solid #3a3a3a; border-radius: 5px; background: #191919; color: #e6e6e6; text-align: center; transition: border-color .25s, background .25s, color .25s, box-shadow .25s; }
     .nd-widget.nd-flow .nd-node:hover { border-color: #6a6a6a; }
     .nd-widget.nd-flow .nd-node[data-kind="decide"] { border-style: dashed; border-color: #7a6226; background: #1f1b12; color: #f0c878; }
     .nd-widget.nd-flow .nd-node[data-kind="start"] { border-color: #3f5d3f; background: #16201a; }
     .nd-widget.nd-flow .nd-node[data-kind="end"] { border-color: #5d3f3f; background: #201616; }
     .nd-widget.nd-flow .nd-node[data-kind="accent"] { border-color: #7a6226; background: #241f14; color: #f0c878; }
+    .nd-widget.nd-flow .nd-node.is-done { border-color: #5d4d22; }
+    .nd-widget.nd-flow .nd-node.is-active { border-color: #e8b34b; background: #241f14; color: #f0c878; box-shadow: 0 0 0 2px rgba(232, 179, 75, .18); }
     .nd-widget.nd-flow .nd-node b { display: block; font-weight: 400; }
     .nd-widget.nd-flow .nd-node i { display: block; margin-top: 2px; font-style: normal; font-size: 11px; color: #8a8a8a; }
     .nd-widget.nd-flow .nd-legend { margin-top: 8px; font-size: 11px; color: #8a8a8a; }
+    .nd-widget.nd-flow .nd-progress { margin-left: auto; font-size: 11px; color: #6f6f6f; font-variant-numeric: tabular-nums; }
     .nd-widget.nd-flow.is-expanded { position: fixed; inset: 40px 24px; z-index: 99999; overflow: auto; padding: 24px; border-radius: 8px; background: #121212; border: 1px solid #3a3a3a; box-shadow: 0 24px 64px rgba(0, 0, 0, .6); }
   </style>
   <div class="nd-bar">
     <button class="nd-btn" data-act="expand" type="button">⤢ 放大</button>
+    <button class="nd-btn" data-act="play" type="button">▶ 播放</button>
+    <button class="nd-btn" data-act="step" type="button">〉单步</button>
+    <button class="nd-btn" data-act="reset" type="button">↺ 重置</button>
+    <span class="nd-progress" data-act="progress">0 / 0</span>
   </div>
   <div class="nd-stage">
     <svg class="nd-edges" xmlns="http://www.w3.org/2000/svg"></svg>
     <div class="nd-nodes"></div>
   </div>
-  <div class="nd-legend">虚线 = 判断节点，绿色 = 入口，红色 = 出口。</div>
+  <div class="nd-legend">虚线 = 判断节点；播放会沿箭头走一遍，单步则每次走一步。</div>
   <script>
   (function () {
     var NODES = [
@@ -52,9 +61,16 @@
     var box = root.querySelector('.nd-nodes');
     var svg = root.querySelector('.nd-edges');
     var expandBtn = root.querySelector('[data-act="expand"]');
+    var playBtn = root.querySelector('[data-act="play"]');
+    var stepBtn = root.querySelector('[data-act="step"]');
+    var resetBtn = root.querySelector('[data-act="reset"]');
+    var progress = root.querySelector('[data-act="progress"]');
+    var nodeEl = {};
+    var edgeEl = {};
+    var walk = [];
+    var cursor = -1;
+    var timer = null;
     var expanded = false;
-    var nodes = {};
-    var layers = [];
     function inFrame() { return window.parent !== window; }
     function report() {
       if (!inFrame()) return;
@@ -75,6 +91,95 @@
       else document.removeEventListener('keydown', onKey);
       relayout();
     }
+    function buildWalk() {
+      var adj = {};
+      for (var i = 0; i < EDGES.length; i += 1) {
+        var edge = EDGES[i];
+        if (adj[edge.from] === undefined) adj[edge.from] = [];
+        adj[edge.from].push(edge);
+      }
+      var roots = [];
+      for (var n = 0; n < NODES.length; n += 1) {
+        var incoming = false;
+        for (var e = 0; e < EDGES.length; e += 1) if (EDGES[e].to === NODES[n].id) incoming = true;
+        if (!incoming) roots.push(NODES[n].id);
+      }
+      var seen = {};
+      var used = {};
+      var out = [];
+      function visit(id) {
+        if (seen[id] !== true) {
+          seen[id] = true;
+          out.push({ node: id, edge: null });
+        }
+        var next = adj[id] || [];
+        for (var k = 0; k < next.length; k += 1) {
+          var edge = next[k];
+          var key = edge.from + '->' + edge.to;
+          if (used[key] === true) continue;
+          used[key] = true;
+          out.push({ node: edge.to, edge: edge });
+          visit(edge.to);
+        }
+      }
+      for (var r = 0; r < roots.length; r += 1) visit(roots[r]);
+      for (var m = 0; m < NODES.length; m += 1) visit(NODES[m].id);
+      return out;
+    }
+    function paintProgress() {
+      progress.textContent = (cursor + 1) + ' / ' + walk.length;
+      stepBtn.disabled = cursor >= walk.length - 1;
+    }
+    function applyStep(k) {
+      for (var i = 0; i < walk.length; i += 1) {
+        var id = walk[i].node;
+        var el = nodeEl[id];
+        if (el !== undefined) {
+          if (i < k) { el.classList.add('is-done'); el.classList.remove('is-active'); }
+          else if (i === k) { el.classList.add('is-active'); }
+          else { el.classList.remove('is-done'); el.classList.remove('is-active'); }
+        }
+        var via = walk[i].edge;
+        if (via !== null && via !== undefined) {
+          var path = edgeEl[via.from + '->' + via.to];
+          if (path !== undefined) path.classList.toggle('is-done', i <= k);
+        }
+      }
+      paintProgress();
+    }
+    function resetWalk() {
+      pause();
+      cursor = -1;
+      for (var i = 0; i < walk.length; i += 1) {
+        var el = nodeEl[walk[i].node];
+        if (el !== undefined) { el.classList.remove('is-done'); el.classList.remove('is-active'); }
+        var via = walk[i].edge;
+        if (via !== null && via !== undefined) {
+          var path = edgeEl[via.from + '->' + via.to];
+          if (path !== undefined) path.classList.remove('is-done');
+        }
+      }
+      paintProgress();
+    }
+    function stepOnce() {
+      if (cursor >= walk.length - 1) return;
+      cursor += 1;
+      applyStep(cursor);
+    }
+    function pause() {
+      if (timer !== null) { window.clearInterval(timer); timer = null; }
+      playBtn.textContent = '▶ 播放';
+    }
+    function play() {
+      if (timer !== null) { pause(); return; }
+      if (cursor >= walk.length - 1) resetWalk();
+      playBtn.textContent = '❚❚ 暂停';
+      stepOnce();
+      timer = window.setInterval(function () {
+        if (cursor >= walk.length - 1) { pause(); return; }
+        stepOnce();
+      }, 850);
+    }
     function computeLayers() {
       var depth = {};
       NODES.forEach(function (n) { depth[n.id] = 0; });
@@ -85,14 +190,16 @@
       }
       var max = 0;
       NODES.forEach(function (n) { max = Math.max(max, depth[n.id]); });
-      layers = [];
+      var layers = [];
       for (var i = 0; i <= max; i += 1) layers.push([]);
       NODES.forEach(function (n) {
         n.el.style.width = '';
         layers[depth[n.id]].push(n);
       });
+      return layers;
     }
     function layout() {
+      var layers = computeLayers();
       var W = stage.clientWidth || 320;
       var cols = 1;
       layers.forEach(function (layer) { cols = Math.max(cols, layer.length); });
@@ -131,7 +238,7 @@
         var x2 = q.x + q.w / 2;
         var y2 = q.y - 2;
         var dy = Math.max(14, (y2 - y1) / 2);
-        paths += '<path marker-end="url(#nd-arrow)" d="M' + x1 + ',' + y1 + ' C' + x1 + ',' + (y1 + dy) + ' ' + x2 + ',' + (y2 - dy) + ' ' + x2 + ',' + y2 + '"/>';
+        paths += '<path data-edge="' + e.from + '->' + e.to + '" marker-end="url(#nd-arrow)" d="M' + x1 + ',' + y1 + ' C' + x1 + ',' + (y1 + dy) + ' ' + x2 + ',' + (y2 - dy) + ' ' + x2 + ',' + y2 + '"/>';
         if (e.label) {
           var mx = (x1 + x2) / 2;
           var my = (y1 + y2) / 2;
@@ -139,11 +246,18 @@
         }
       });
       svg.innerHTML = defs + paths;
+      edgeEl = {};
+      var pathNodes = svg.querySelectorAll('path[data-edge]');
+      for (var i = 0; i < pathNodes.length; i += 1) {
+        edgeEl[pathNodes[i].getAttribute('data-edge')] = pathNodes[i];
+      }
+      applyStep(cursor);
     }
     NODES.forEach(function (n) {
       var el = document.createElement('div');
       el.className = 'nd-node';
       el.setAttribute('data-kind', n.kind || 'step');
+      el.setAttribute('data-node', n.id);
       var label = document.createElement('b');
       label.textContent = n.label;
       el.appendChild(label);
@@ -154,11 +268,15 @@
       }
       box.appendChild(el);
       n.el = el;
-      nodes[n.id] = n;
+      nodeEl[n.id] = el;
     });
-    computeLayers();
+    walk = buildWalk();
     layout();
+    paintProgress();
     expandBtn.addEventListener('click', toggleExpand);
+    playBtn.addEventListener('click', play);
+    stepBtn.addEventListener('click', function () { pause(); stepOnce(); });
+    resetBtn.addEventListener('click', function () { resetWalk(); });
     window.addEventListener('message', function (event) {
       var data = event.data;
       if (!data || data.source !== 'dsh-embed' || data.type !== 'expanded') return;

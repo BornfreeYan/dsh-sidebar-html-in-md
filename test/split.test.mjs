@@ -311,6 +311,54 @@ test('widget messages are trusted only from this protocol and clamped', () => {
   assert.equal(parse({ source: 'dsh-embed', type: 'height', value: 'tall' }), null)
 })
 
+test('frontmatter turns into a panel and never reaches the markdown', () => {
+  const content = [
+    '---',
+    'title: 标题',
+    'date: 2026-12-01',
+    'tags:',
+    '  - a',
+    '  - b',
+    'flag: [x, y]',
+    '---',
+    '',
+    '## 正文',
+    '',
+    '<!-- embed -->',
+    '<div>x</div>',
+    '',
+  ].join('\n')
+  const { descriptor, ctx } = mount()
+  const split = descriptor.__test.splitFrontmatter(content)
+  assert.equal(split.meta.length, 4, 'four keys parsed')
+  assert.deepEqual(split.meta.find((e) => e.key === 'tags').values, ['a', 'b'])
+  assert.deepEqual(split.meta.find((e) => e.key === 'flag').values, ['x', 'y'])
+  assert.equal(split.meta.find((e) => e.key === 'date').values[0], '2026-12-01')
+  assert.ok(!split.body.includes('title:'), 'the body starts after the block')
+
+  const tree = descriptor.component({ content, ctx })
+  const nodes = allNodes(tree)
+  assert.ok(
+    nodes.some((node) => typeof node.type === 'function' && node.type.name === 'MetaPanel'),
+    'the panel renders in the preview',
+  )
+  const text = nodes.filter((node) => node.type === 'MarkdownText').map((node) => node.props.text).join('\n')
+  assert.ok(!text.includes('tags:'), 'YAML never leaks into the rendered markdown')
+  assert.match(text, /## 正文/)
+})
+
+test('heading slugs follow the GitHub shape and dedupe', () => {
+  const { descriptor } = mount()
+  const { slugify, assignSlugs } = descriptor.__test
+  assert.equal(slugify('Agent Loop'), 'agent-loop')
+  assert.equal(slugify('中文 标题'), '中文-标题')
+  assert.equal(slugify('  Tool Use!  '), 'tool-use')
+  assert.deepEqual(
+    assignSlugs([{ text: 'A' }, { text: 'A' }, { text: 'a' }]),
+    ['a', 'a-1', 'a-2'],
+  )
+})
+
 test('the outline button appears only when the note has headings', () => {
   const withHeadings = render('## 有一节\n\n<!-- embed -->\n<div>x</div>\n')
   const button = allNodes(withHeadings).find(
