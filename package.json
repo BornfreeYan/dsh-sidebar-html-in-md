@@ -12,7 +12,11 @@
     "sidebar"
   ],
   "license": "MIT",
-  "main": "index.js",
+  "scripts": {
+    "build": "esbuild src/client.js --bundle --format=iife --platform=browser --target=es2020 --minify --keep-names --legal-comments=none --log-level=warning --outfile=lib/client.js",
+    "check": "node --check lib/client.js",
+    "test": "node --test test/"
+  },  "main": "index.js",
   "exports": {
     ".": "./index.js",
     "./client": "./lib/client.js",
@@ -36,5 +40,14 @@
       "platform": "web",
       "inject": []
     }
+  },
+  "devDependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@lezer/highlight": "^1.2.5",
+    "esbuild": "^0.28.2"
   }
 }

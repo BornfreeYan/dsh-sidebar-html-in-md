@@ -20,9 +20,17 @@ globalThis.window = {
 }
 
 // Only `baseURI` is read (the write route resolves against it); the listeners
-// are no-ops because no test dispatches a real event.
+// are no-ops because no test dispatches a real event. CodeMirror probes
+// `document.documentElement.style` and `navigator` at import time, so the fake
+// document has to carry those two shapes even though no editor is mounted.
+// Node exposes `navigator` as a getter-only global, so define rather than assign.
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: { userAgent: 'node', vendor: '', platform: 'node', maxTouchPoints: 0 },
+})
 globalThis.document = {
   baseURI: 'http://127.0.0.1:3080/',
+  documentElement: { style: {} },
   addEventListener() {},
   removeEventListener() {},
 }
@@ -383,6 +391,28 @@ test('in-note links survive a renderer that drops hash-only hrefs', () => {
   )
   const fenced = ['```md', '[x](#agent-loop)', '```'].join('\n')
   assert.equal(markAnchorLinks(fenced, slugs), fenced, 'code samples are never rewritten')
+})
+
+test('source headings carry the offset the editor outline jumps to', () => {
+  const { descriptor } = mount()
+  const { headingOffsets } = descriptor.__test
+  const text = [
+    '---',
+    'title: t',
+    '---',
+    '# 一',
+    '',
+    '```md',
+    '# 不是标题',
+    '```',
+    '',
+    '## 二',
+    '### 三',
+  ].join('\n')
+  const found = headingOffsets(text)
+  assert.deepEqual(found.map((heading) => heading.text), ['一', '二', '三'])
+  assert.deepEqual(found.map((heading) => heading.level), [1, 2, 3])
+  assert.equal(found[1].offset, text.indexOf('## 二'), 'offset points at the start of the heading line')
 })
 
 test('the outline button appears only when the note has headings', () => {

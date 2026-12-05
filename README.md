@@ -99,6 +99,19 @@ dsh plugin --profile web add "D:\KnowledgeBase\2 Fullstack Dev\26 Projects\dsh-s
 含标记的文件，内容区右上会出现「目录」按钮，点开列出 **H1–H6**（按层级缩进），点击即跳转并高亮当前小节。
 
 目录只读 Markdown 的标题：**HTML 块里的 `<h2>` 不算**（那一块整体不透明），**代码块里的 `#` 也不算**。
+编辑模式下目录同样可用，点击会把光标落到那一行——用的是源码偏移，不是估算。
+
+### 编辑器（CodeMirror 6）
+
+点开「编辑」是一台真的 Markdown 编辑器，不是 textarea：
+
+| | |
+|---|---|
+| 语法高亮 | 标题分级放大、粗体真粗、链接变蓝、行内代码带底色、代码围栏按语言着色 |
+| 标记淡化 | 光标不在的行会藏起 `#`、`> `、`**`、反引号（Typora 那种"看着像渲染结果"，但底下仍是原文） |
+| 编辑手感 | 撤销/重做、多光标、`Ctrl+F` 查找、自动缩进、`Tab` 缩进、行号、自动换行 |
+| 保存 | `Ctrl/Cmd+S` |
+| 目录 | 右上角「目录」，跳到对应标题 |
 
 ## widget 与插件的消息协议
 
@@ -182,13 +195,16 @@ dsh plugin --profile web remove dsh-sidebar-html-in-md
 
 ## 开发与测试
 
-**无构建步骤**：`lib/client.js` 是一个手写的模块描述对象（`{ id, factory }`），DSH 的 client loader
-直接就能用。改一行刷新页面即生效。
+源码在 `src/client.js`，`lib/client.js` 是 esbuild 打出来的**唯一产物**（DSH 的 client loader 直接加载它）。
+CodeMirror 是打包进来的，所以运行时不依赖 `node_modules`。
 
 ```powershell
-node --check lib/client.js
-node --test test/
+npm install          # 只在第一次、或依赖变动后需要
+npm run build        # src/client.js -> lib/client.js（约 550 KB）
+npm test             # 22 项单测
 ```
+
+改完必须 `npm run build` 一次再刷新页面，否则改的是源码、跑的是旧产物。
 
 测试用假的 React 与假的 `betterSidebar` 服务驱动真实注册路径
 （`apply(ctx)` → `registerFileViewer` → `component(props)`），覆盖：
@@ -199,7 +215,8 @@ node --test test/
 - 代码块里的标记不算、无标记文件原样交回；
 - 编辑态的顶栏上报、委托时不上报；
 - Mermaid 让位；
-- 写文件请求的参数（session / path / cwd / mtime 基线）。
+- 写文件请求的参数（session / path / cwd / mtime 基线）；
+- frontmatter 折成属性面板且不进正文、锚点改写、slug 归一化、编辑器大纲的源码偏移。
 
 ## 目录结构
 
@@ -208,9 +225,10 @@ dsh-sidebar-html-in-md/
 ├── package.json              dsh.bundle.patch + dsh.client{platform:web} + ./client 导出
 ├── cordis.patch.yml          一行 host row
 ├── index.js                  host 半：空的 apply（没有 Node 侧逻辑）
-├── lib/client.js             全部逻辑：切分、渲染、iframe、目录、编辑、保存、协议
+├── src/client.js             源码：切分、渲染、iframe、目录、编辑器、保存、协议
+├── lib/client.js             构建产物（esbuild 打包，含 CodeMirror）
 ├── skills/note-diagrams/     配套技能（4 模板 + 彩蛋 + 格式铁律）
-├── test/split.test.mjs       17 项单测
+├── test/split.test.mjs       22 项单测
 └── examples/embed-demo.md    一个可以直接打开的示例
 ```
 
